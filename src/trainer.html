@@ -321,6 +321,7 @@ table tr:nth-child(even) td{background:var(--tint)}
     <button data-tab="sight">Sight-read</button>
     <button data-tab="book">Pappa's Keyboard 1</button>
     <button data-tab="chords">Chords</button>
+    <button data-tab="changes">Chord Changes</button>
   </div>
 
   <!-- CARDS -->
@@ -511,6 +512,7 @@ table tr:nth-child(even) td{background:var(--tint)}
 
   <!-- CHORDS -->
   <section id="tab-chords" class="hidden">
+    <div class="hears-slot"></div>
     <div class="card hears" id="hears">
       <div class="hears-top"><b>What your keyboard hears</b><span class="muted" id="hearsSplit"></span></div>
       <div id="hearsBody" class="hears-body"></div>
@@ -540,7 +542,13 @@ table tr:nth-child(even) td{background:var(--tint)}
       </div>
       <p class="muted">Numbers on the keys are fingers (1 = thumb, 5 = little finger). Hold the chord on your keyboard: the keys light up <b style="color:var(--good)">green</b> when right and <b style="color:var(--bad)">red</b> when not. Left-hand chords are placed just below the split point, where ACMP reads them.</p>
     </div>
+    <div class="chset-slot"></div>
 
+  </section>
+
+  <!-- CHORD CHANGES -->
+  <section id="tab-changes" class="hidden">
+    <div class="hears-slot"></div>
     <div class="card">
       <b>Chord Changes · left hand</b>
       <div class="row">
@@ -588,7 +596,10 @@ table tr:nth-child(even) td{background:var(--tint)}
       <p class="muted"><b>Start changing</b>, then hold chord 1. When the keyboard hears it, chord 2 lights up: move to it, then back again, as many times as you like. The time of each change is shown so you can watch it get quicker. There is no score. With the metronome on, aim to land each new chord on beat 1.</p>
     </div>
 
-    <details class="card">
+    <div class="chset-slot"></div>
+  </section>
+  <div id="chsetHome">
+    <details class="card" id="chSettings">
       <summary>Chord settings &amp; MIDI monitor</summary>
       <div class="row">
         <label>Split point (highest key of the chord zone)</label>
@@ -599,7 +610,7 @@ table tr:nth-child(even) td{background:var(--tint)}
       <div class="muted" style="margin-top:6px">Last notes received (channel · note):</div>
       <div id="midiLog" class="midilog">Nothing yet.</div>
     </details>
-  </section>
+  </div>
 
   <div id="settingsHome"></div>
   <details class="card" id="settingsBox">
@@ -904,12 +915,12 @@ function pickChord(bar, level, isLast, isFirst){
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
   stopAll();
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x===b));
-  ["cards","notes","rhythm","sight","book","chords"].forEach(t => $("tab-"+t).classList.toggle("hidden", t!==b.dataset.tab));
+  ["cards","notes","rhythm","sight","book","chords","changes"].forEach(t => $("tab-"+t).classList.toggle("hidden", t!==b.dataset.tab));
   if(b.dataset.tab === "rhythm" && !rState) newRhythm();
   if(b.dataset.tab === "sight" && !sState) newSight();
   if(b.dataset.tab === "book" && !bState) loadSong(store.get("bSong", "mary"));
-  if(b.dataset.tab !== "chords" && cc.run) ccStop();
-  if(b.dataset.tab === "chords") chRenderAll();
+  if(b.dataset.tab !== "changes" && cc.run) ccStop();
+  if(b.dataset.tab === "chords" || b.dataset.tab === "changes") chPlace(b.dataset.tab);
   placeSettings(b.dataset.tab);
   store.set("tab", b.dataset.tab);
 }));
@@ -1617,6 +1628,7 @@ function connectMidi(){
 $("midiBtn").addEventListener("click", () => { midiTries = 0; connectMidi(); });
 function onMidi(e){
   const d = e.data, cmd = d[0] & 0xf0;
+  if(cmd === 0x90 && d[2] > 0) midiAwake();
   if(cmd === 0x90 || cmd === 0x80) chordMidi(cmd === 0x90 && d[2] > 0, d[1], d[0] & 0x0f);   // held keys for the Chords tab
   if(!(cmd === 0x90 && d[2] > 0)) return;          // note-on only
   const m = d[1];
@@ -1735,14 +1747,31 @@ function yRead(notes){
 // ---------- held keys from MIDI ----------
 const held = new Map();   // midi -> channel
 const mlog = [];
+// Playing the keyboard counts as activity: re-arm keep-awake (at most every 15 s) in case iOS paused it.
+let lastAwakeKick = 0;
+function midiAwake(){
+  const now = Date.now(); if(now - lastAwakeKick < 15000) return; lastAwakeKick = now;
+  try{ keepAwake(); }catch(e){}
+}
 function chordMidi(on, m, ch){
   mlog.unshift("ch" + (ch + 1) + "  " + (on ? "▼ " : "▲ ") + midiName(m));
   if(mlog.length > 12) mlog.pop();
   const lg = $("midiLog"); if(lg) lg.textContent = mlog.join("\n");
   if(chUI.ignoreStyle && ch >= 8) return;
   if(on) held.set(m, ch); else held.delete(m);
-  if(!$("tab-chords").classList.contains("hidden")){ chHeldChanged(); }
+  if(chTab()){ chHeldChanged(); }
 }
+function chTab(){ return !$("tab-chords").classList.contains("hidden") ? "chords" : !$("tab-changes").classList.contains("hidden") ? "changes" : null; }
+function chPlace(tab){
+  const sec = $("tab-" + tab);
+  sec.querySelector(".hears-slot").appendChild($("hears"));
+  sec.querySelector(".chset-slot").appendChild($("chSettings"));
+  chRenderAll();
+}
+// Left-hand-only practice checks every held key, wherever it is: the right notes count even if they
+// cross the split point. The "keyboard hears" strip separately warns what ACMP will actually do.
+function zoneHeld(){ return heldSorted(); }
+function pcsMatch(notes, pcs){ const set = new Set(notes.map(m => m % 12)); return notes.length >= 3 && set.size === 3 && pcs.every(p => set.has(p)); }
 function heldSorted(){ return Array.from(held.keys()).sort((a, b) => a - b); }
 function leftHeld(){ return heldSorted().filter(m => m <= chSplit()); }
 function rightHeld(){ return heldSorted().filter(m => m > chSplit()); }
@@ -1806,13 +1835,13 @@ function xKeyboard(){
   drawCkb($("xKb"), lo, hi, marks, hm);
   // feedback
   const f = $("xFlash"), checks = [];
-  if(chUI.x.hand !== "R") checks.push(["left hand", leftHeld()]);
+  if(chUI.x.hand !== "R") checks.push(["left hand", chUI.x.hand === "L" ? zoneHeld() : leftHeld()]);
   if(chUI.x.hand !== "L") checks.push(["right hand", rightHeld()]);
   if(!held.size || cc.run){ f.innerHTML = ""; return; }
   const msgs = checks.map(([lab, notes]) => {
     if(!notes.length) return `<span class="muted">${lab}: waiting…</span>`;
     const set = new Set(notes.map(m => m % 12));
-    const good = notes.length === 3 && set.size === 3 && pcs.every(p => set.has(p));
+    const good = pcsMatch(notes, pcs);
     if(!good){
       const miss = invOrder(c).filter(s => !set.has(s.pc)).map(nl), extra = notes.filter(m => !pcs.includes(m % 12)).map(midiName);
       return `<span style="color:var(--bad)">${lab}: ${miss.length ? "missing " + miss.join(", ") : ""}${miss.length && extra.length ? " · " : ""}${extra.length ? "extra " + extra.join(", ") : ""}${!miss.length && !extra.length ? "play just the 3 notes" : ""}</span>`;
@@ -1847,15 +1876,19 @@ function renderHears(target){
     h += `<div class="zone"><span class="muted">Chord zone: ${L.map(midiName).join(" ")} →</span> <span class="reads">${r.name ? "keyboard plays " + r.name : "?"}</span></div>`;
     if(r.single) h += `<div class="warn">⚠ ${r.how}. Press all three keys together.</div>`;
     else if(!r.name) h += `<div class="warn">⚠ ${r.how}</div>`;
-    if(target && r.name && r.name === target.prev && !r.single) h += `<div class="okk">✓ ${r.name} · now change to ${target.name}</div>`;
+    if(target && r.name && r.name === target.prev){ if(!r.single) h += `<div class="okk">✓ ${r.name} · now change to ${target.name}</div>`; }
     else if(target && r.name && r.name !== target.name){
       const tp = target.pcs, have = new Set(L.map(m => m % 12));
       const miss = tp.filter(p => !have.has(p)).map(p => PC_NAMES[p]), extra = L.filter(m => !tp.includes(m % 12)).map(midiName);
       h += `<div class="warn">⚠ That's ${r.name}, not ${target.name}${miss.length ? ": missing " + miss.join(", ") : ""}${extra.length ? (miss.length ? "; " : ": ") + "extra key " + extra.join(", ") : ""}</div>`;
     } else if(target && r.name === target.name && !r.single) h += `<div class="okk">✓ ${target.name}</div>`;
+  } else if(R.length && target && pcsMatch(R, target.pcs)){
+    h += `<div class="okk">✓ ${target.name}</div><div class="warn">⚠ But it's above the split point (${midiName(chSplit())}), so with ACMP on the keyboard won't use it as a chord. Play it further left, or change the split point in Chord settings if yours is different.</div>`;
   } else {
     h += `<div class="muted">No keys held in the chord zone${lastRead && lastRead.name ? ` · last chord read: <b>${lastRead.name}</b> (ACMP keeps playing it until you change)` : ""}.</div>`;
   }
+  if(L.length && R.length && target && pcsMatch(heldSorted(), target.pcs))
+    h += `<div class="okk">✓ Right notes for ${target.name}, but the chord crosses the split point (${midiName(chSplit())}). If your keyboard still plays ${target.name}, its split point is higher: set it in Chord settings below.</div>`;
   if(R.length){
     const crossing = target && R.some(m => m - chSplit() <= 7);
     h += `<div class="muted">Melody side: ${R.map(midiName).join(" ")}</div>`;
@@ -1892,7 +1925,7 @@ function renderCC(){
     Object.keys(marks).forEach(m => { if(!tv.includes(+m) && marks[m].cls !== "ab") marks[m].cls += " dim"; });
   }
   const hm = {}, tgt = (cc.run && cc.target === "B") ? B : A, tp = invOrder(tgt).map(s => s.pc);
-  leftHeld().forEach(m => { hm[m] = tp.includes(m % 12) ? "ok" : "bad"; });
+  zoneHeld().forEach(m => { hm[m] = tp.includes(m % 12) ? "ok" : "bad"; });
   drawCkb($("ccKb"), 36, 59, marks, hm);
   // finger moves
   const oa = invOrder(A), ob = invOrder(B);
@@ -1920,17 +1953,14 @@ function renderCC(){
     return `<span class="chip pick${i === best ? " best" : ""}${i === B.inv ? " cur" : ""}" data-inv="${i}">${INV_SHORT[i]} · move ${cost}${i === best ? " ★ smoothest" : ""}</span>`;
   }).join("") + `<span class="muted" style="align-self:center;font-size:12px">move = half steps your 3 fingers travel in total</span>`;
   ccStatsView();
-  if(!$("tab-chords").classList.contains("hidden")) renderHears(ccTargetInfo());
+  if(chTab() === "changes") renderHears(ccTargetInfo());
 }
 function ccTargetInfo(){
   const c = cc.run ? ccChord(cc.target) : null;
   const p = cc.run && !cc.first ? ccChord(cc.target === "A" ? "B" : "A") : null;
   return c ? {name:chordName(c), pcs:invOrder(c).map(s => s.pc), prev:p ? chordName(p) : null} : null;
 }
-function ccMatches(c){
-  const L = leftHeld(), set = new Set(L.map(m => m % 12)), pcs = invOrder(c).map(s => s.pc);
-  return L.length === 3 && set.size === 3 && pcs.every(p => set.has(p));
-}
+function ccMatches(c){ return pcsMatch(zoneHeld(), invOrder(c).map(s => s.pc)); }
 function ymd(t){ const d = new Date(t); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
 function ccRecord(from, to, secs){
   const all = store.get("chordChanges", {}), k = ccKey(from, to), s = all[k] || {best:null, recent:[], days:{}};
@@ -1978,11 +2008,11 @@ function chHeldChanged(){
       return;
     }
   }
-  if(!$("tab-chords").classList.contains("hidden")){ renderCC(); }
+  if(chTab() === "changes") renderCC(); else if(chTab() === "chords") renderHears(xTargetInfo());
 }
 function ccStart(){
   stopAll(); ccStopMetro();
-  cc.run = true; cc.target = "A"; cc.first = true; cc.lastMsg = null;
+  cc.run = true; cc.target = "A"; cc.first = true; cc.lastMsg = null; keepAwake();
   playing = "chords";
   if(chUI.metro) ccStartMetro();
   else if(!midiOn){ cc.run = false; playing = null; $("ccNow").innerHTML = `<span class="muted" style="font-size:15px">Connect your keyboard, or tick <b>metronome</b> to switch chords on the beat.</span>`; renderCC(); return; }
@@ -2026,7 +2056,7 @@ function chordsInit(){
   sp.addEventListener("change", () => { chUI.split = +sp.value; saveCh(); held.clear(); chRenderAll(); });
   $("chIgnoreStyle").checked = chUI.ignoreStyle;
   $("chIgnoreStyle").addEventListener("change", () => { chUI.ignoreStyle = $("chIgnoreStyle").checked; saveCh(); held.clear(); chRenderAll(); });
-  const xSet = () => { chUI.x.pc = +$("xRoot").value; chUI.x.q = $("xQual").value; chUI.x.inv = +$("xInv").value; saveCh(); renderExplorer(); renderHears(ccTargetInfo()); };
+  const xSet = () => { chUI.x.pc = +$("xRoot").value; chUI.x.q = $("xQual").value; chUI.x.inv = +$("xInv").value; saveCh(); renderExplorer(); renderHears(xTargetInfo()); };
   ["xRoot","xQual","xInv"].forEach(id => $(id).addEventListener("change", xSet));
   $("xInvPrev").addEventListener("click", () => { chUI.x.inv = (chUI.x.inv + 2) % 3; saveCh(); renderExplorer(); });
   $("xInvNext").addEventListener("click", () => { chUI.x.inv = (chUI.x.inv + 1) % 3; saveCh(); renderExplorer(); });
@@ -2053,7 +2083,8 @@ function chordsInit(){
   $("ccBeats").addEventListener("change", () => { chUI.beats = $("ccBeats").value; saveCh(); if(cc.run) ccStart(); });
   $("ccTempo").addEventListener("input", () => { chUI.tempo = +$("ccTempo").value; $("ccTempoV").textContent = chUI.tempo; saveCh(); });
 }
-function chRenderAll(){ renderExplorer(); renderCC(); renderHears(ccTargetInfo()); }
+function xTargetInfo(){ const c = xChord(); return chUI.x.hand === "R" ? null : {name:chordName(c), pcs:invOrder(c).map(s => s.pc), prev:null}; }
+function chRenderAll(){ renderExplorer(); renderCC(); renderHears(chTab() === "changes" ? ccTargetInfo() : xTargetInfo()); }
 chordsInit();
 
 // ================= ZOOM =================
