@@ -18,5 +18,8 @@ snd = "".join("<script>" + (here / "sounds" / f"{n}.js").read_text() + "</script
 tag = '<script src="https://cdn.jsdelivr.net/npm/abcjs@6.7.2/dist/abcjs-basic-min.js"></script>'
 assert tag in s
 s = s.replace(tag, "<script>" + abc + "</script>\n" + snd)
+ftag = '<link rel="stylesheet" href="fonts/helvetica.css">'
+assert ftag in s
+s = s.replace(ftag, "<style>" + (here / "fonts" / "helvetica.css").read_text() + "</style>")
 (here.parent / "index.html").write_text(s)
 print("wrote index.html", len(s) // 1024, "KB")

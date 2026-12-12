@@ -29,6 +29,7 @@
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/abcjs@6.7.2/dist/abcjs-basic-min.js"></script>
+<link rel="stylesheet" href="fonts/helvetica.css">
 <style>
 :root{
   /* Design system tokens (pdf-design-system v1.0.0) */
@@ -222,6 +223,36 @@ main{padding-bottom:96px}
 .tabs button.on{background:transparent;color:var(--royal-text);border-color:transparent}
 .tabs button.on svg{stroke-width:2.4}
 @media (max-width:420px){ .tabs button{font-size:10px} .topbar .brand{font-size:15px} }
+/* all text in the notation (chord symbols, bar numbers, counts, letter names) in Helvetica; chord symbols bold, like the book */
+.paper svg text{font-family:"KT Helvetica",Helvetica,Arial,sans-serif !important}
+.paper .abcjs-chord{font-weight:700 !important;font-size:18px}
+.paper .abcjs-bar-number{font-style:normal !important}
+#chsetHome{display:none}
+/* chord practice */
+.cp-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin:8px 0}
+.cp-grid button{min-height:40px;padding:0;border:1px solid var(--rule);border-radius:4px;background:var(--card);color:var(--near-black);font:600 13px 'Inter',sans-serif}
+.cp-grid button.on{background:var(--royal);border-color:var(--royal);color:#fff}
+.cp-stage{border:1px solid var(--rule);border-radius:6px;padding:14px;margin:8px 0;text-align:center;background:var(--tint)}
+.cp-prog{font-size:13px;color:var(--gray);font-weight:600;min-height:18px}
+.cp-name{font-size:56px;font-weight:800;color:var(--near-black);line-height:1.15;min-height:64px}
+.cp-name.idle{font-size:18px;font-weight:600;color:var(--gray);min-height:0;padding:12px 0}
+.cp-fb{font-size:18px;font-weight:700;min-height:26px}
+.cp-fb.ok{color:var(--good)} .cp-fb.bad{color:var(--bad)}
+.cp-hist summary{font-size:13px}
+.cp-lamps{display:inline-flex;gap:10px;padding:6px 10px;border-radius:22px;background:#1f2230;margin-bottom:6px}
+.cp-lamps span{width:26px;height:26px;border-radius:50%;opacity:.18;transition:opacity .12s, box-shadow .12s}
+.cp-lamps .l-red{background:#ff3b30}.cp-lamps .l-yel{background:#ffcc00}.cp-lamps .l-grn{background:#34c759}
+.cp-lamps.red .l-red{opacity:1;box-shadow:0 0 14px #ff3b30}
+.cp-lamps.yel .l-yel{opacity:1;box-shadow:0 0 14px #ffcc00}
+.cp-lamps.grn .l-grn{opacity:1;box-shadow:0 0 14px #34c759}
+@media (max-width:620px){ .cp-grid{grid-template-columns:repeat(6,minmax(0,1fr))} .cp-name{font-size:44px} }
+/* recording */
+.rec-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#e03131;vertical-align:-1px;margin-right:4px}
+.btn.primary .rec-dot{background:#fff}
+.rec-name{flex:1;min-width:160px;padding:8px 10px;border-radius:4px;border:1px solid var(--rule);background:var(--card);color:var(--near-black);font:600 15px 'Inter',sans-serif}
+.rec-row{border-bottom:.5px solid var(--rule)}
+.rec-row.cur{background:var(--tint2)}
+.rec-open{width:100%;text-align:left;background:none;border:0;padding:10px 6px;display:flex;flex-direction:column;gap:2px;color:var(--near-black);font:15px 'Inter',sans-serif;min-height:44px}
 /* ======================= CHORDS TAB ======================= */
 .btn.sm{padding:5px 10px;font-size:13px}
 .seg{display:inline-flex;border:1px solid var(--rule);border-radius:4px;overflow:hidden}
@@ -575,6 +606,41 @@ main{padding-bottom:96px}
       </div>
       <p class="muted">Numbers on the keys are fingers (1 = thumb, 5 = little finger). Hold the chord on your keyboard: the keys light up <b style="color:var(--good)">green</b> when right and <b style="color:var(--bad)">red</b> when not. Left-hand chords are placed just below the split point, where ACMP reads them.</p>
     </div>
+    <div class="card" id="cpCard">
+      <b>Chord practice · 20 chords</b>
+      <div class="row">
+        <label>Quick sets</label>
+        <button class="btn sm" data-set="hill">Hill song</button>
+        <button class="btn sm" data-set="book">Book chords</button>
+        <button class="btn sm" data-set="maj">All major</button>
+        <button class="btn sm" data-set="min">All minor</button>
+        <button class="btn sm" data-set="clear">Clear</button>
+      </div>
+      <div class="cp-grid" id="cpGrid"></div>
+      <div class="row">
+        <label>Hand</label>
+        <span class="seg" id="cpHand"><button data-v="L">Left</button><button data-v="R">Right</button><button data-v="F" class="on">Free</button></span>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="cpTimed"> timed (♩ = 100)</label>
+        <label>new chord every</label>
+        <select id="cpBeats"><option value="4">4 beats</option><option value="2">2 beats</option><option value="1">1 beat</option></select>
+      </div>
+      <div class="cp-stage" id="cpStage">
+        <div class="cp-lamps" id="cpLamps" role="img" aria-label="Signal: off"><span class="l-red"></span><span class="l-yel"></span><span class="l-grn"></span></div>
+        <div class="cp-prog" id="cpProg"></div>
+        <div class="cp-name" id="cpName">Pick your chords, then Start</div>
+        <div class="cp-fb" id="cpFb"></div>
+        <div class="row" style="justify-content:center"><span id="cpBeatDots"></span></div>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="cpGo">Start 20 chords</button>
+        <button class="btn" id="cpStop">Stop</button>
+      </div>
+      <div id="cpResult"></div>
+      <details class="cp-hist"><summary>Past rounds</summary><div id="cpHistory"></div></details>
+      <p class="muted">Signal lamp: <b>green</b> = right first time and within 0.6 s, <b>yellow</b> = in between (part of the chord is down, or right but slow or after a miss), <b>red</b> = wrong chord or too late. Only the chord name is shown: play it in any inversion and any octave with the hand you chose. All three notes must be down together (doubled notes are fine, extra notes are not). A wrong chord counts as a miss, but keep going until you find it. Timed: the chord must be down before the next one is due (♩ = 100, so 1 beat = 0.6 s).</p>
+    </div>
     <div class="chset-slot"></div>
 
   </section>
@@ -631,6 +697,43 @@ main{padding-bottom:96px}
 
     <div class="chset-slot"></div>
   </section>
+  <!-- RECORD -->
+  <section id="tab-record" class="hidden">
+    <div class="card">
+      <b>Record what you play</b>
+      <div class="row">
+        <label>Time</label>
+        <select id="recTime"><option>4/4</option><option>3/4</option><option>2/4</option></select>
+        <label>Tempo <b id="recTempoV">72</b></label>
+        <input type="range" id="recTempo" min="40" max="140" value="72" style="flex:1;min-width:140px">
+      </div>
+      <div class="row">
+        <button class="btn primary" id="recGo"><span class="rec-dot"></span> Record</button>
+        <button class="btn primary hidden" id="recStop">■ Stop recording</button>
+        <button class="btn" id="recHearBtn">▶ Play back</button>
+        <button class="btn" id="recStopPlay">Stop</button>
+        <label class="chk"><input type="checkbox" id="recMetroBack"> metronome on play back</label>
+      </div>
+      <div class="row" style="justify-content:center"><span id="recBeats"></span></div>
+      <div class="cc-now" id="recStatus" style="font-size:18px"></div>
+      <div class="row">
+        <input type="text" id="recName" class="rec-name" aria-label="Recording name" placeholder="Name">
+        <button class="btn sm" id="recDel">Delete</button>
+      </div>
+      <div class="muted" id="recInfo"></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="recLetters"> letter names</label>
+        <label class="chk"><input type="checkbox" id="recCounts"> counts</label>
+      </div>
+      <div class="paper" id="recStaff"></div>
+      <p class="muted">You get one bar of count-in, then the metronome keeps going while you play. Notes are snapped to the nearest quaver. Your right hand (above the split point) is written as the melody, and your left hand as the chord your keyboard plays with ACMP. Recordings are saved on this device.</p>
+    </div>
+    <div class="card">
+      <b>Your recordings</b>
+      <div id="recList"></div>
+    </div>
+  </section>
+
   <div id="chsetHome">
     <details class="card" id="chSettings">
       <summary>Chord settings &amp; MIDI monitor</summary>
@@ -663,6 +766,7 @@ main{padding-bottom:96px}
     <button data-tab="book"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/></svg><span>Songbook</span></button>
     <button data-tab="chords"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v10M12 4v10M16 4v10"/></svg><span>Chords</span></button>
     <button data-tab="changes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h14l-4-4M19 15H5l4 4"/></svg><span>Changes</span></button>
+    <button data-tab="record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg><span>Record</span></button>
   </nav>
 </main>
 
@@ -830,7 +934,8 @@ function finalBar(len){
 function syllable(e, pos, len, style){
   const beat = Math.floor(pos/2)+1;
   if(style === "ta"){
-    if(e.dur === 1) return "ti";
+    if(e.dur === 1) return e.rest ? "Ra" : "ti";
+    if(e.dur === 3) return e.rest ? "Ra-i" : "Ta-i";
     const base = e.rest? "Ra" : "Ta", n = e.dur/2;
     return n===1? base : base + "-" + Array.from({length:n-1},(_,i)=>i+2).join("-");
   }
@@ -841,7 +946,7 @@ function syllable(e, pos, len, style){
 // build ABC from bars of events (each event: dur, rest, key idx, chord?)
 function evAbc(e){ return e.abc != null ? e.abc : KEYS[e.k].abc; }
 function evMidi(e){ return e.m != null ? e.m : KEYS[e.k].m; }
-function evLetter(e){ return e.m != null ? "C D EF G A B"[e.m % 12] : KEYS[e.k].L; }
+function evLetter(e){ return e.m != null ? NAMES[e.m % 12] : KEYS[e.k].L; }
 function barChords(bar){ return bar.chords || (bar.chord ? [{pos:0, name:bar.chord}] : []); }
 function barLen(bar){ return bar.events.reduce((a,e) => a + e.dur, 0); }
 function buildAbc(bars, opts){
@@ -957,11 +1062,14 @@ function pickChord(bar, level, isLast, isFirst){
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
   stopAll();
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x===b));
-  ["cards","notes","rhythm","sight","book","chords","changes"].forEach(t => $("tab-"+t).classList.toggle("hidden", t!==b.dataset.tab));
+  ["cards","notes","rhythm","sight","book","chords","changes","record"].forEach(t => $("tab-"+t).classList.toggle("hidden", t!==b.dataset.tab));
   if(b.dataset.tab === "rhythm" && !rState) newRhythm();
   if(b.dataset.tab === "sight" && !sState) newSight();
   if(b.dataset.tab === "book" && !bState) loadSong(store.get("bSong", "mary"));
   if(b.dataset.tab !== "changes" && cc.run) ccStop();
+  if(b.dataset.tab !== "record" && recRun) recStop();
+  if(b.dataset.tab !== "chords" && cp.run) cpStop();
+  if(b.dataset.tab === "record"){ recDraw(); recList(); }
   if(b.dataset.tab === "chords" || b.dataset.tab === "changes") chPlace(b.dataset.tab);
   placeSettings(b.dataset.tab);
   store.set("tab", b.dataset.tab);
@@ -1673,6 +1781,10 @@ function onMidi(e){
   const d = e.data, cmd = d[0] & 0xf0;
   if(cmd === 0x90 && d[2] > 0) midiAwake();
   if(cmd === 0x90 || cmd === 0x80) chordMidi(cmd === 0x90 && d[2] > 0, d[1], d[0] & 0x0f);   // held keys for the Chords tab
+  if(recRun && (cmd === 0x90 || cmd === 0x80) && !(chUI.ignoreStyle && (d[0] & 0x0f) >= 8)){
+    const ago0 = Math.max(0, (performance.now() - (e.timeStamp || performance.now()))/1000);
+    recMidi(cmd === 0x90 && d[2] > 0, d[1], ac().currentTime - ago0 - inLatency());
+  }
   if(!(cmd === 0x90 && d[2] > 0)) return;          // note-on only
   const m = d[1];
   const ago = Math.max(0, (performance.now() - (e.timeStamp || performance.now()))/1000);
@@ -1874,13 +1986,13 @@ function xKeyboard(){
   const c = xChord(), parts = xParts(), marks = {}, hm = {}, pcs = invOrder(c).map(s => s.pc);
   parts.forEach(p => p.v.forEach((m, i) => { marks[m] = {cls:"a", f:FING[p.hand][c.inv][i]}; }));
   const lo = chUI.x.hand === "R" ? 60 : 36, hi = chUI.x.hand === "L" ? 59 : 83;
-  if(!cc.run) heldSorted().forEach(m => { hm[m] = pcs.includes(m % 12) ? "ok" : "bad"; });
+  if(!cc.run && !cp.run) heldSorted().forEach(m => { hm[m] = pcs.includes(m % 12) ? "ok" : "bad"; });
   drawCkb($("xKb"), lo, hi, marks, hm);
   // feedback
   const f = $("xFlash"), checks = [];
   if(chUI.x.hand !== "R") checks.push(["left hand", chUI.x.hand === "L" ? zoneHeld() : leftHeld()]);
   if(chUI.x.hand !== "L") checks.push(["right hand", rightHeld()]);
-  if(!held.size || cc.run){ f.innerHTML = ""; return; }
+  if(!held.size || cc.run || cp.run){ f.innerHTML = ""; return; }
   const msgs = checks.map(([lab, notes]) => {
     if(!notes.length) return `<span class="muted">${lab}: waiting…</span>`;
     const set = new Set(notes.map(m => m % 12));
@@ -2031,6 +2143,7 @@ function ccShowTarget(){
   renderCC();
 }
 function chHeldChanged(){
+  if(cp.run) cpHeld();
   xKeyboard();
   if(cc.run && midiOn){
     const tk = cc.target, ok = ccMatches(ccChord(tk)), other = ccChord(tk === "A" ? "B" : "A");
@@ -2126,9 +2239,355 @@ function chordsInit(){
   $("ccBeats").addEventListener("change", () => { chUI.beats = $("ccBeats").value; saveCh(); if(cc.run) ccStart(); });
   $("ccTempo").addEventListener("input", () => { chUI.tempo = +$("ccTempo").value; $("ccTempoV").textContent = chUI.tempo; saveCh(); });
 }
-function xTargetInfo(){ const c = xChord(); return chUI.x.hand === "R" ? null : {name:chordName(c), pcs:invOrder(c).map(s => s.pc), prev:null}; }
+function xTargetInfo(){ const c = xChord(); if(cp.run) return null; return chUI.x.hand === "R" ? null : {name:chordName(c), pcs:invOrder(c).map(s => s.pc), prev:null}; }
 function chRenderAll(){ renderExplorer(); renderCC(); renderHears(chTab() === "changes" ? ccTargetInfo() : xTargetInfo()); }
 chordsInit();
+// ---------- chord practice (scored, 20 chords) ----------
+const CP_N = 20, CP_BEAT = 60 / 100, CP_TARGET = 0.6;
+const cpUI = Object.assign({sel:["0|maj","5|maj","7|maj"], hand:"F", timed:false, beats:"4"}, store.get("cpUI", {}));
+const cp = {run:false, list:[], idx:0, key:null, shownAt:0, missed:false, wrongT:null, results:[], metro:null, got:false};
+function cpSave(){ store.set("cpUI", cpUI); }
+function cpChord(key){ const [pc, q] = key.split("|"); return {pc:+pc, q, inv:0}; }
+function cpZone(){ return cpUI.hand === "L" ? leftHeld() : cpUI.hand === "R" ? rightHeld() : heldSorted(); }
+const CP_SETS = {hill:["0|maj","5|maj","7|maj"], book:["0|maj","5|maj","7|maj","9|min","2|min","4|min"],
+  maj:[0,1,2,3,4,5,6,7,8,9,10,11].map(p => p + "|maj"), min:[0,1,2,3,4,5,6,7,8,9,10,11].map(p => p + "|min"), clear:[]};
+function cpGrid(){
+  const g = $("cpGrid"); g.innerHTML = "";
+  ["maj","min"].forEach(q => [0,1,2,3,4,5,6,7,8,9,10,11].forEach(pc => {
+    const k = pc + "|" + q, b = document.createElement("button");
+    b.textContent = chordName({pc, q}); b.className = cpUI.sel.includes(k) ? "on" : ""; b.setAttribute("aria-pressed", b.className === "on");
+    b.addEventListener("click", () => { if(cp.run) return; const i = cpUI.sel.indexOf(k); if(i >= 0) cpUI.sel.splice(i, 1); else cpUI.sel.push(k); cpSave(); cpGrid(); });
+    g.appendChild(b);
+  }));
+  document.querySelectorAll("#cpHand button").forEach(b => b.classList.toggle("on", b.dataset.v === cpUI.hand));
+}
+function cpPickList(){
+  const st = store.get("cpStats", {}), sel = cpUI.sel.slice(), out = [];
+  const w = k => { const s = st[k]; return 1 + (s && s.n ? 2 * s.miss / s.n : 0) + (s && s.n && s.t / s.n > CP_TARGET * 2 ? .5 : 0); };
+  for(let i = 0; i < CP_N; i++){
+    const opts = sel.length > 1 ? sel.filter(k => k !== out[i-1]) : sel;
+    out.push(wpick(opts.map(k => [k, w(k)])));
+  }
+  return out;
+}
+function cpShow(){
+  const k = cp.list[cp.idx];
+  cp.key = k; cp.shownAt = performance.now(); cp.missed = false; cp.got = false; cp.touched = false;
+  clearTimeout(cp.lampT); cp.lampT = setTimeout(() => { if(!cp.touched) cpLamp(""); }, 400);   // let the last result show briefly
+  $("cpName").className = "cp-name"; $("cpName").textContent = chordName(cpChord(k));
+  $("cpProg").textContent = `${cp.idx + 1} / ${CP_N}` + (cpUI.hand === "F" ? "" : cpUI.hand === "L" ? " · left hand" : " · right hand");
+}
+function cpStart(){
+  if(!cpUI.sel.length){ $("cpName").className = "cp-name idle"; $("cpName").textContent = "Pick at least one chord first."; return; }
+  if(!midiOn){ $("cpName").className = "cp-name idle"; $("cpName").textContent = "Connect your keyboard (button at the top) to practise."; return; }
+  if(cc.run) ccStop(); stopAll(); keepAwake(); cpStopMetro();
+  cp.run = true; cp.list = cpPickList(); cp.idx = 0; cp.results = []; $("cpResult").innerHTML = ""; $("cpFb").textContent = "";
+  $("cpGo").textContent = "Restart";
+  if(cpUI.timed){ playing = "cp"; cpStartMetro(); $("cpName").className = "cp-name idle"; $("cpName").textContent = "Get ready…"; $("cpProg").textContent = ""; }
+  else cpShow();
+  chRenderAll();
+}
+function cpRecord(ok1st, secs, late){ cp.results.push({key:cp.key, first:ok1st, t:secs, late:!!late}); }
+// Signal lamp: green = right first time and on target, yellow = in between (part of the chord held,
+// or right but slow / after a miss), red = wrong chord or too late.
+function cpLamp(c){
+  const el = $("cpLamps"); if(!el) return;
+  el.className = "cp-lamps" + (c ? " " + c : "");
+  el.setAttribute("aria-label", "Signal: " + ({red:"miss", yel:"in between", grn:"hit"}[c] || "off"));
+}
+function cpFeedback(txt, ok){ const f = $("cpFb"); f.className = "cp-fb " + (ok ? "ok" : "bad"); f.innerHTML = txt; }
+function cpHeld(){
+  if(!cp.run || !cp.key || cp.got) return;
+  cp.touched = true;
+  const notes = cpZone(), pcs = invOrder(cpChord(cp.key)).map(s => s.pc);
+  clearTimeout(cp.wrongT);
+  if(pcsMatch(notes, pcs)){
+    const secs = (performance.now() - cp.shownAt) / 1000;
+    cp.got = true; cpRecord(!cp.missed, secs, false);
+    cpFeedback(`✓ ${secs.toFixed(1)} s` + (secs <= CP_TARGET ? " · on target" : ""), true);
+    cpLamp(!cp.missed && secs <= CP_TARGET ? "grn" : "yel");
+    if(!cpUI.timed) setTimeout(() => { if(cp.run) cpNext(); }, 450);
+    return;
+  }
+  const set = new Set(notes.map(m => m % 12));
+  if(!cp.missed){
+    const right = [...set].filter(p => pcs.includes(p)).length, wrong = set.size - right;
+    cpLamp(right && !wrong ? "yel" : "");
+  } else if(set.size) cpLamp("red");
+  if(set.size >= 3) cp.wrongT = setTimeout(() => {
+    if(!cp.run || cp.got) return;
+    const now = cpZone(), s2 = new Set(now.map(m => m % 12));
+    if(s2.size < 3 || pcsMatch(now, pcs)) return;
+    const r = yRead(now), name = r && r.name ? r.name : now.map(midiName).join(" ");
+    cp.missed = true; cpFeedback(`✗ you played ${name}`, false); cpLamp("red");
+  }, 250);
+}
+function cpNext(){
+  cp.idx++;
+  if(cp.idx >= CP_N){ cpFinish(); return; }
+  $("cpFb").textContent = ""; cpShow();
+}
+function cpStartMetro(){
+  const per = +cpUI.beats, c = ac(), m = cp.metro = {next:c.currentTime + .2, beat:-4, iv:null};
+  setBeat("cpBeatDots", -1, Math.max(per, 1) === 1 ? 4 : per);
+  m.iv = setInterval(() => {
+    if(!cp.run || cp.metro !== m || playing !== "cp"){ clearInterval(m.iv); return; }
+    while(m.next < ac().currentTime + .12){
+      const b = m.beat, t = m.next;
+      click(t, b < 0 ? b === -4 : b % per === 0);
+      at(t + inLatency(), () => {
+        if(!cp.run || cp.metro !== m) return;
+        const dots = per === 1 ? 4 : per;
+        setBeat("cpBeatDots", ((b % dots) + dots) % dots, 0);
+        if(b < 0){ $("cpName").textContent = "Get ready… " + (-b); return; }
+        if(b % per !== 0) return;
+        if(b > 0){   // window for the previous chord has closed
+          if(!cp.got){ cpRecord(false, per * CP_BEAT, true); cpFeedback("✗ too late", false); cpLamp("red"); }
+          cp.idx++;
+          if(cp.idx >= CP_N){ cpFinish(); return; }
+        }
+        if(b === 0) $("cpFb").textContent = "";
+        cpShow();
+      });
+      m.next += CP_BEAT; m.beat++;
+    }
+  }, 25);
+}
+function cpStopMetro(){ if(cp.metro){ clearInterval(cp.metro.iv); cp.metro = null; } setBeat("cpBeatDots", -1, 0); }
+function cpStop(){
+  if(!cp.run) return;
+  cp.run = false; cpStopMetro(); if(playing === "cp") playing = null;
+  $("cpName").className = "cp-name idle"; $("cpName").textContent = "Stopped. Press Start for a new round.";
+  $("cpProg").textContent = ""; $("cpFb").textContent = ""; $("cpGo").textContent = "Start 20 chords";
+  chRenderAll();
+}
+function cpFinish(){
+  cp.run = false; cpStopMetro(); if(playing === "cp") playing = null;
+  $("cpGo").textContent = "Start 20 chords";
+  const R = cp.results, first = R.filter(r => r.first).length, okT = R.filter(r => !r.late).map(r => r.t);
+  const avg = okT.length ? okT.reduce((a, b) => a + b, 0) / okT.length : 0;
+  $("cpName").className = "cp-name"; $("cpName").textContent = `${first} / ${CP_N}`;
+  $("cpProg").textContent = "Right first time"; cpFeedback(okT.length ? `average ${avg.toFixed(1)} s · target ${CP_TARGET} s` : "", first >= CP_N * .8);
+  // per chord
+  const per = {};
+  R.forEach(r => { const p = per[r.key] = per[r.key] || {n:0, miss:0, t:0, tn:0}; p.n++; if(!r.first) p.miss++; if(!r.late){ p.t += r.t; p.tn++; } });
+  const st = store.get("cpStats", {});
+  Object.keys(per).forEach(k => { const s = st[k] = st[k] || {n:0, miss:0, t:0}; s.n += per[k].n; s.miss += per[k].miss; s.t += per[k].tn ? per[k].t / per[k].tn * per[k].n : CP_TARGET * 4 * per[k].n; });
+  store.set("cpStats", st);
+  const rows = Object.keys(per).sort((a, b) => (per[b].miss - per[a].miss) || ((per[b].tn ? per[b].t / per[b].tn : 99) - (per[a].tn ? per[a].t / per[a].tn : 99)));
+  const weak = rows.filter(k => per[k].miss || (per[k].tn && per[k].t / per[k].tn > CP_TARGET * 2)).slice(0, 3).map(k => chordName(cpChord(k)));
+  $("cpResult").innerHTML = (weak.length ? `<p class="muted"><b>Work on:</b> ${weak.join(", ")}</p>` : `<p class="muted"><b>Clean round!</b></p>`) +
+    `<table style="width:100%"><tr><th>Chord</th><th>Asked</th><th>Missed</th><th>Avg time</th></tr>` +
+    rows.map(k => `<tr><td>${chordName(cpChord(k))}</td><td>${per[k].n}</td><td>${per[k].miss}</td><td>${per[k].tn ? (per[k].t / per[k].tn).toFixed(1) + " s" : "–"}</td></tr>`).join("") + `</table>`;
+  const h = store.get("cpHistory", []);
+  h.push({d:Date.now(), score:first, avg:Math.round(avg * 100) / 100, hand:cpUI.hand, timed:cpUI.timed ? +cpUI.beats : 0, n:cpUI.sel.length});
+  while(h.length > 60) h.shift();
+  store.set("cpHistory", h); cpHistory(); chRenderAll();
+}
+function cpHistory(){
+  const h = store.get("cpHistory", []);
+  $("cpHistory").innerHTML = h.length ? `<table style="width:100%"><tr><th>When</th><th>Score</th><th>Avg</th><th>Hand</th><th>Mode</th></tr>` +
+    h.slice(-15).reverse().map(r => `<tr><td>${fmtDate(r.d)}</td><td>${r.score} / ${CP_N}</td><td>${r.avg ? r.avg.toFixed(1) + " s" : "–"}</td><td>${{L:"left",R:"right",F:"free"}[r.hand]}</td><td>${r.timed ? "timed, every " + r.timed + (r.timed > 1 ? " beats" : " beat") : "untimed"}</td></tr>`).join("") + `</table>`
+    : '<p class="muted">No rounds yet.</p>';
+}
+function cpInit(){
+  cpGrid(); cpHistory();
+  $("cpName").className = "cp-name idle";
+  document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => { if(cp.run) return; cpUI.sel = CP_SETS[b.dataset.set].slice(); cpSave(); cpGrid(); }));
+  document.querySelectorAll("#cpHand button").forEach(b => b.addEventListener("click", () => { if(cp.run) return; cpUI.hand = b.dataset.v; cpSave(); cpGrid(); }));
+  $("cpTimed").checked = cpUI.timed; $("cpBeats").value = cpUI.beats;
+  $("cpTimed").addEventListener("change", () => { cpUI.timed = $("cpTimed").checked; cpSave(); });
+  $("cpBeats").addEventListener("change", () => { cpUI.beats = $("cpBeats").value; cpSave(); });
+  $("cpGo").addEventListener("click", cpStart);
+  $("cpStop").addEventListener("click", cpStop);
+}
+cpInit();
+
+// ================= RECORDING =================
+// Records MIDI against a metronome, snaps to quavers and writes it out like the Songbook:
+// right hand (above the split point) as the melody, left hand as the chord the keyboard reads (ACMP).
+const REC_MAX_BARS = 32;
+let recRun = null, recCur = null;   // recCur: the recording shown {id,name,date,time,tempo,split,notes:[[m,on,off]]}
+const SPELL = [["C",0],["C",1],["D",0],["E",-1],["E",0],["F",0],["F",1],["G",0],["A",-1],["A",0],["B",-1],["B",0]];
+function recAbcNote(m, accState){
+  const [L, acc] = SPELL[m % 12], nat = m - acc, o = Math.floor(nat / 12) - 1;
+  const key = L + o, prev = accState[key] || 0;
+  let pre = "";
+  if(acc !== prev){ pre = acc === 1 ? "^" : acc === -1 ? "_" : "="; accState[key] = acc; }
+  return pre + (o <= 3 ? L + ",".repeat(4 - o) : o === 4 ? L : L.toLowerCase() + "'".repeat(o - 5));
+}
+// Lengths that can be written as one note (in quavers). Rests are never dotted and start on their own beat grid.
+function splitDur(n, pos, rest){
+  const out = [];
+  while(n > 0){
+    const d = (rest ? [8,4,2,1].filter(x => pos % x === 0) : pos % 2 ? [1] : [8,6,4,3,2,1]).find(x => x <= n);
+    out.push(d); n -= d; pos += d;
+  }
+  return out;
+}
+// notes: [[midi, on, off]] in seconds from the first beat of bar 1
+function recBuild(rec){
+  const q = 60 / rec.tempo / 2, len = TIME[rec.time], split = rec.split;
+  const RH = rec.notes.filter(n => n[0] > split), LH = rec.notes.filter(n => n[0] <= split);
+  // melody: one note per quaver slot (the highest), lasting until it is released or the next note starts
+  const bySlot = new Map();
+  RH.forEach(([m, on, off]) => {
+    let s = Math.round(on / q), e = Math.round(off / q);
+    if(e <= 0) return; s = Math.max(0, s); if(e <= s) e = s + 1;
+    const cur = bySlot.get(s); if(!cur || m > cur.m) bySlot.set(s, {s, e:Math.max(e, cur ? cur.e : 0), m});
+  });
+  const mel = Array.from(bySlot.values()).sort((a, b) => a.s - b.s);
+  mel.forEach((n, i) => { if(mel[i+1]) n.e = Math.min(n.e, mel[i+1].s); });
+  // chords: what ACMP reads just after each left-hand key goes down
+  const chords = []; let prevName = null;
+  LH.slice().sort((a, b) => a[1] - b[1]).forEach(([m, on]) => {
+    const t = on + .12, heldNow = LH.filter(n => n[1] <= t && n[2] > t).map(n => n[0]).sort((a, b) => a - b);
+    const r = yRead(heldNow); if(!r || !r.name || r.name === prevName) return;
+    const s = Math.max(0, Math.round(on / q));
+    if(chords.length && chords[chords.length-1].s === s) chords[chords.length-1].name = r.name; else chords.push({s, name:r.name});
+    prevName = r.name;
+  });
+  const end = Math.max(mel.length ? mel[mel.length-1].e : 0, chords.length ? chords[chords.length-1].s + 1 : 0, 1);
+  const nBars = Math.min(REC_MAX_BARS, Math.ceil(end / len));
+  // timeline cut at bar lines and chord changes
+  const cuts = new Set(); for(let b = 0; b <= nBars; b++) cuts.add(b * len);
+  chords.forEach(c => cuts.add(c.s));
+  const bars = [];
+  for(let b = 0; b < nBars; b++){
+    const bar = {events:[], chords:[]}, acc = {}, b0 = b * len, b1 = b0 + len;
+    chords.filter(c => c.s >= b0 && c.s < b1).forEach(c => bar.chords.push({pos:c.s - b0, name:c.name}));
+    let p = b0;
+    while(p < b1){
+      const n = mel.find(x => x.s <= p && x.e > p);
+      let stop = n ? Math.min(n.e, b1) : Math.min(b1, ...mel.filter(x => x.s > p).map(x => x.s).concat([b1]));
+      [...cuts].forEach(c => { if(c > p && c < stop) stop = c; });
+      splitDur(stop - p, p - b0, !n).forEach(d => {
+        if(n){
+          const tieOn = p + d < n.e;
+          bar.events.push({dur:d, m:n.m, abc:recAbcNote(n.m, acc), tie:tieOn});
+        } else bar.events.push({dur:d, rest:true});
+        p += d;
+      });
+    }
+    bars.push(bar);
+  }
+  let prev = null;
+  bars.forEach(bar => bar.events.forEach(e => { if(prev && prev.tie && !e.rest) e.cont = true; prev = e; }));
+  return {bars, chords, q, len};
+}
+function recDraw(){
+  const empty = !recCur;
+  ["recHearBtn","recName","recDel"].forEach(id => $(id).disabled = empty);
+  $("recStaff").classList.toggle("hidden", empty);
+  if(empty){ $("recStaff").innerHTML = ""; $("recInfo").textContent = "Nothing recorded yet."; return; }
+  const built = recBuild(recCur);
+  recCur.built = built;
+  $("recName").value = recCur.name;
+  const rh = recCur.notes.filter(n => n[0] > recCur.split).length, lh = recCur.notes.length - rh;
+  $("recInfo").textContent = `${built.bars.length} bar${built.bars.length > 1 ? "s" : ""} · ${recCur.time} · ♩ = ${recCur.tempo} · ${rh} melody note${rh === 1 ? "" : "s"}${lh ? ", " + built.chords.length + " chord change" + (built.chords.length === 1 ? "" : "s") : ""}`;
+  const abc = buildAbc(built.bars, {time:recCur.time, chords:true, letters:$("recLetters").checked, counts:$("recCounts").checked, style:"ta", barNumbers:true, perLine:4});
+  recCur.els = render($("recStaff"), abc, 700);
+}
+function recList(){
+  const all = store.get("recordings", []), box = $("recList");
+  if(!all.length){ box.innerHTML = '<p class="muted">Your recordings will be listed here, on this device.</p>'; return; }
+  box.innerHTML = all.slice().reverse().map(r => `<div class="rec-row${recCur && recCur.id === r.id ? " cur" : ""}">
+    <button class="rec-open" data-id="${r.id}"><b>${r.name.replace(/</g, "&lt;")}</b><span class="muted">${new Date(r.date).toLocaleString([], {dateStyle:"medium", timeStyle:"short"})} · ${r.time} · ♩ = ${r.tempo}</span></button></div>`).join("");
+}
+function recSave(){
+  if(!recCur) return;
+  const all = store.get("recordings", []), i = all.findIndex(r => r.id === recCur.id);
+  const plain = {id:recCur.id, name:recCur.name, date:recCur.date, time:recCur.time, tempo:recCur.tempo, split:recCur.split, notes:recCur.notes};
+  if(i >= 0) all[i] = plain; else all.push(plain);
+  while(all.length > 40) all.shift();
+  store.set("recordings", all); recList();
+}
+function recStatus(t){ $("recStatus").innerHTML = t; }
+function recStart(){
+  if(!midiOn){ recStatus("Connect your keyboard to record (button at the top)."); return; }
+  stopAll(); keepAwake();
+  const time = $("recTime").value, tempo = +$("recTempo").value, len = TIME[time], beats = len / 2, spb = 60 / tempo;
+  const c = ac(), t0 = c.currentTime + .25, start = t0 + beats * spb;
+  setBeat("recBeats", -1, beats);
+  const run = recRun = {time, tempo, start, spb, beats, active:new Map(), notes:[], split:chSplit(), next:t0, beat:-beats, iv:null};
+  playing = "rec";
+  run.iv = setInterval(() => {
+    if(recRun !== run){ clearInterval(run.iv); return; }
+    if(playing !== "rec"){ recStop(); return; }
+    while(run.next < ac().currentTime + .12){
+      const b = run.beat, t = run.next, inBar = ((b % beats) + beats) % beats;
+      click(t, inBar === 0);
+      at(t + inLatency(), () => {
+        if(recRun !== run) return;
+        setBeat("recBeats", inBar, 0);
+        recStatus(b < 0 ? `Count-in… <b>${beats + b}</b>` : `<span class="rec-dot"></span> Recording · bar <b>${Math.floor(b / beats) + 1}</b>`);
+      });
+      run.next += spb; run.beat++;
+      if(run.beat >= REC_MAX_BARS * beats){ at(run.next, recStop); break; }
+    }
+  }, 25);
+  $("recGo").classList.add("hidden"); $("recStop").classList.remove("hidden");
+}
+function recMidi(on, m, t){
+  const run = recRun; if(!run) return;
+  const rel = t - run.start;
+  if(on){ run.active.set(m, rel); }
+  else if(run.active.has(m)){ run.notes.push([m, run.active.get(m), rel]); run.active.delete(m); }
+}
+function recStop(){
+  const run = recRun; if(!run) return;
+  recRun = null; clearInterval(run.iv);
+  const now = ac().currentTime - run.start;
+  run.active.forEach((on, m) => run.notes.push([m, on, now]));
+  if(playing === "rec") playing = null;
+  stopAll(); setBeat("recBeats", -1, 0);
+  $("recGo").classList.remove("hidden"); $("recStop").classList.add("hidden");
+  const notes = run.notes.filter(n => n[2] > -.1).map(n => [n[0], Math.round(n[1] * 1000) / 1000, Math.round(n[2] * 1000) / 1000]).sort((a, b) => a[1] - b[1]);
+  if(!notes.length){ recStatus("Nothing was played, so nothing was saved."); return; }
+  const d = new Date();
+  recCur = {id:"r" + d.getTime(), name:"Recording " + d.toLocaleString([], {dateStyle:"short", timeStyle:"short"}), date:d.getTime(),
+    time:run.time, tempo:run.tempo, split:run.split, notes};
+  recStatus("Saved. Tap <b>Play back</b> to hear it.");
+  recDraw(); recSave();
+}
+function recHear(){
+  if(!recCur || !recCur.built) return;
+  const b = recCur.built;
+  loadVoice($("voice").value).then(() => {
+    const sch = schedule(b.bars, recCur.els || [], recCur.time, recCur.tempo, {beatId:"recBeats", metro:$("recMetroBack").checked, play:true, kind:"recplay", follow:false});
+    setBeat("recBeats", -1, TIME[recCur.time] / 2);
+    // left hand: replay the chord keys as they were held, snapped to the same quaver grid
+    recCur.notes.filter(n => n[0] <= recCur.split).forEach(([m, on, off]) => {
+      const s = Math.max(0, Math.round(on / b.q)), e = Math.max(s + 1, Math.round(off / b.q));
+      if(s < b.bars.length * b.len) tone(m, sch.start + s * b.q, (Math.min(e, b.bars.length * b.len) - s) * b.q * .95, .12);
+    });
+  });
+}
+function recInit(){
+  $("recTempoV").textContent = $("recTempo").value;
+  $("recTempo").addEventListener("input", () => $("recTempoV").textContent = $("recTempo").value);
+  $("recGo").addEventListener("click", recStart);
+  $("recStop").addEventListener("click", recStop);
+  $("recHearBtn").addEventListener("click", recHear);
+  $("recStopPlay").addEventListener("click", () => { if(recRun) recStop(); else stopAll(); });
+  ["recLetters","recCounts"].forEach(id => $(id).addEventListener("change", recDraw));
+  $("recName").addEventListener("change", () => { if(!recCur) return; recCur.name = $("recName").value.trim() || recCur.name; recSave(); });
+  let delArm = 0;
+  $("recDel").addEventListener("click", () => {
+    if(!recCur) return;
+    if(Date.now() - delArm > 3000){ delArm = Date.now(); $("recDel").textContent = "Tap again to delete"; setTimeout(() => $("recDel").textContent = "Delete", 3000); return; }
+    store.set("recordings", store.get("recordings", []).filter(r => r.id !== recCur.id));
+    recCur = null; $("recDel").textContent = "Delete"; recDraw(); recList(); recStatus("Deleted.");
+  });
+  $("recList").addEventListener("click", e => {
+    const b = e.target.closest("[data-id]"); if(!b) return;
+    const r = store.get("recordings", []).find(x => x.id === b.dataset.id); if(!r) return;
+    stopAll(); recCur = Object.assign({}, r); recDraw(); recList(); recStatus("");
+  });
+  const all = store.get("recordings", []);
+  if(all.length) recCur = Object.assign({}, all[all.length - 1]);
+}
+recInit();
 
 // ================= ZOOM =================
 const ZOOMS = [0.6, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
