@@ -398,6 +398,12 @@ main{padding-bottom:96px}
 .cp-fb{font-size:18px;font-weight:700;min-height:26px}
 .cp-fb.ok{color:var(--good)} .cp-fb.bad{color:var(--bad)}
 .cp-hist summary{font-size:13px}
+.cp-lamps{display:inline-flex;gap:10px;padding:6px 10px;border-radius:22px;background:#1f2230;margin-bottom:6px}
+.cp-lamps span{width:26px;height:26px;border-radius:50%;opacity:.18;transition:opacity .12s, box-shadow .12s}
+.cp-lamps .l-red{background:#ff3b30}.cp-lamps .l-yel{background:#ffcc00}.cp-lamps .l-grn{background:#34c759}
+.cp-lamps.red .l-red{opacity:1;box-shadow:0 0 14px #ff3b30}
+.cp-lamps.yel .l-yel{opacity:1;box-shadow:0 0 14px #ffcc00}
+.cp-lamps.grn .l-grn{opacity:1;box-shadow:0 0 14px #34c759}
 @media (max-width:620px){ .cp-grid{grid-template-columns:repeat(6,minmax(0,1fr))} .cp-name{font-size:44px} }
 /* recording */
 .rec-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#e03131;vertical-align:-1px;margin-right:4px}
@@ -780,6 +786,7 @@ main{padding-bottom:96px}
         <select id="cpBeats"><option value="4">4 beats</option><option value="2">2 beats</option><option value="1">1 beat</option></select>
       </div>
       <div class="cp-stage" id="cpStage">
+        <div class="cp-lamps" id="cpLamps" role="img" aria-label="Signal: off"><span class="l-red"></span><span class="l-yel"></span><span class="l-grn"></span></div>
         <div class="cp-prog" id="cpProg"></div>
         <div class="cp-name" id="cpName">Pick your chords, then Start</div>
         <div class="cp-fb" id="cpFb"></div>
@@ -791,7 +798,7 @@ main{padding-bottom:96px}
       </div>
       <div id="cpResult"></div>
       <details class="cp-hist"><summary>Past rounds</summary><div id="cpHistory"></div></details>
-      <p class="muted">Only the chord name is shown: play it in any inversion and any octave with the hand you chose. All three notes must be down together (doubled notes are fine, extra notes are not). A wrong chord counts as a miss, but keep going until you find it. Timed: the chord must be down before the next one is due (♩ = 100, so 1 beat = 0.6 s).</p>
+      <p class="muted">Signal lamp: <b>green</b> = right first time and within 0.6 s, <b>yellow</b> = in between (part of the chord is down, or right but slow or after a miss), <b>red</b> = wrong chord or too late. Only the chord name is shown: play it in any inversion and any octave with the hand you chose. All three notes must be down together (doubled notes are fine, extra notes are not). A wrong chord counts as a miss, but keep going until you find it. Timed: the chord must be down before the next one is due (♩ = 100, so 1 beat = 0.6 s).</p>
     </div>
     <div class="chset-slot"></div>
 
@@ -3304,6 +3311,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     cp.shownAt = performance.now();
     cp.missed = false;
     cp.got = false;
+    cp.touched = false;
+    clearTimeout(cp.lampT);
+    cp.lampT = setTimeout(() => {
+      if (!cp.touched) cpLamp("");
+    }, 400);
     $("cpName").className = "cp-name";
     $("cpName").textContent = chordName(cpChord(k));
     $("cpProg").textContent = `${cp.idx + 1} / ${CP_N}` + (cpUI.hand === "F" ? "" : cpUI.hand === "L" ? " \xB7 left hand" : " \xB7 right hand");
@@ -3342,6 +3354,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function cpRecord(ok1st, secs, late) {
     cp.results.push({ key: cp.key, first: ok1st, t: secs, late: !!late });
   }
+  function cpLamp(c) {
+    const el = $("cpLamps");
+    if (!el) return;
+    el.className = "cp-lamps" + (c ? " " + c : "");
+    el.setAttribute("aria-label", "Signal: " + ({ red: "miss", yel: "in between", grn: "hit" }[c] || "off"));
+  }
   function cpFeedback(txt, ok) {
     const f = $("cpFb");
     f.className = "cp-fb " + (ok ? "ok" : "bad");
@@ -3349,6 +3367,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }
   function cpHeld() {
     if (!cp.run || !cp.key || cp.got) return;
+    cp.touched = true;
     const notes = cpZone(), pcs = invOrder(cpChord(cp.key)).map((s) => s.pc);
     clearTimeout(cp.wrongT);
     if (pcsMatch(notes, pcs)) {
@@ -3356,12 +3375,17 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       cp.got = true;
       cpRecord(!cp.missed, secs, false);
       cpFeedback(`\u2713 ${secs.toFixed(1)} s` + (secs <= CP_TARGET ? " \xB7 on target" : ""), true);
+      cpLamp(!cp.missed && secs <= CP_TARGET ? "grn" : "yel");
       if (!cpUI.timed) setTimeout(() => {
         if (cp.run) cpNext();
       }, 450);
       return;
     }
     const set = new Set(notes.map((m) => m % 12));
+    if (!cp.missed) {
+      const right = [...set].filter((p) => pcs.includes(p)).length, wrong = set.size - right;
+      cpLamp(right && !wrong ? "yel" : "");
+    } else if (set.size) cpLamp("red");
     if (set.size >= 3) cp.wrongT = setTimeout(() => {
       if (!cp.run || cp.got) return;
       const now = cpZone(), s2 = new Set(now.map((m) => m % 12));
@@ -3369,6 +3393,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       const r = yRead(now), name = r && r.name ? r.name : now.map(midiName).join(" ");
       cp.missed = true;
       cpFeedback(`\u2717 you played ${name}`, false);
+      cpLamp("red");
     }, 250);
   }
   function cpNext() {
@@ -3404,6 +3429,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
             if (!cp.got) {
               cpRecord(false, per * CP_BEAT, true);
               cpFeedback("\u2717 too late", false);
+              cpLamp("red");
             }
             cp.idx++;
             if (cp.idx >= CP_N) {
