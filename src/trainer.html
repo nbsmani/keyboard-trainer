@@ -227,6 +227,14 @@ main{padding-bottom:96px}
 .paper svg text{font-family:"KT Helvetica",Helvetica,Arial,sans-serif !important}
 .paper .abcjs-chord{font-weight:700 !important;font-size:18px}
 .paper .abcjs-bar-number{font-style:normal !important}
+#chsetHome{display:none}
+/* recording */
+.rec-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#e03131;vertical-align:-1px;margin-right:4px}
+.btn.primary .rec-dot{background:#fff}
+.rec-name{flex:1;min-width:160px;padding:8px 10px;border-radius:4px;border:1px solid var(--rule);background:var(--card);color:var(--near-black);font:600 15px 'Inter',sans-serif}
+.rec-row{border-bottom:.5px solid var(--rule)}
+.rec-row.cur{background:var(--tint2)}
+.rec-open{width:100%;text-align:left;background:none;border:0;padding:10px 6px;display:flex;flex-direction:column;gap:2px;color:var(--near-black);font:15px 'Inter',sans-serif;min-height:44px}
 /* ======================= CHORDS TAB ======================= */
 .btn.sm{padding:5px 10px;font-size:13px}
 .seg{display:inline-flex;border:1px solid var(--rule);border-radius:4px;overflow:hidden}
@@ -636,6 +644,43 @@ main{padding-bottom:96px}
 
     <div class="chset-slot"></div>
   </section>
+  <!-- RECORD -->
+  <section id="tab-record" class="hidden">
+    <div class="card">
+      <b>Record what you play</b>
+      <div class="row">
+        <label>Time</label>
+        <select id="recTime"><option>4/4</option><option>3/4</option><option>2/4</option></select>
+        <label>Tempo <b id="recTempoV">72</b></label>
+        <input type="range" id="recTempo" min="40" max="140" value="72" style="flex:1;min-width:140px">
+      </div>
+      <div class="row">
+        <button class="btn primary" id="recGo"><span class="rec-dot"></span> Record</button>
+        <button class="btn primary hidden" id="recStop">■ Stop recording</button>
+        <button class="btn" id="recHearBtn">▶ Play back</button>
+        <button class="btn" id="recStopPlay">Stop</button>
+        <label class="chk"><input type="checkbox" id="recMetroBack"> metronome on play back</label>
+      </div>
+      <div class="row" style="justify-content:center"><span id="recBeats"></span></div>
+      <div class="cc-now" id="recStatus" style="font-size:18px"></div>
+      <div class="row">
+        <input type="text" id="recName" class="rec-name" aria-label="Recording name" placeholder="Name">
+        <button class="btn sm" id="recDel">Delete</button>
+      </div>
+      <div class="muted" id="recInfo"></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="recLetters"> letter names</label>
+        <label class="chk"><input type="checkbox" id="recCounts"> counts</label>
+      </div>
+      <div class="paper" id="recStaff"></div>
+      <p class="muted">You get one bar of count-in, then the metronome keeps going while you play. Notes are snapped to the nearest quaver. Your right hand (above the split point) is written as the melody, and your left hand as the chord your keyboard plays with ACMP. Recordings are saved on this device.</p>
+    </div>
+    <div class="card">
+      <b>Your recordings</b>
+      <div id="recList"></div>
+    </div>
+  </section>
+
   <div id="chsetHome">
     <details class="card" id="chSettings">
       <summary>Chord settings &amp; MIDI monitor</summary>
@@ -668,6 +713,7 @@ main{padding-bottom:96px}
     <button data-tab="book"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/></svg><span>Songbook</span></button>
     <button data-tab="chords"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v10M12 4v10M16 4v10"/></svg><span>Chords</span></button>
     <button data-tab="changes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h14l-4-4M19 15H5l4 4"/></svg><span>Changes</span></button>
+    <button data-tab="record"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg><span>Record</span></button>
   </nav>
 </main>
 
@@ -835,7 +881,8 @@ function finalBar(len){
 function syllable(e, pos, len, style){
   const beat = Math.floor(pos/2)+1;
   if(style === "ta"){
-    if(e.dur === 1) return "ti";
+    if(e.dur === 1) return e.rest ? "Ra" : "ti";
+    if(e.dur === 3) return e.rest ? "Ra-i" : "Ta-i";
     const base = e.rest? "Ra" : "Ta", n = e.dur/2;
     return n===1? base : base + "-" + Array.from({length:n-1},(_,i)=>i+2).join("-");
   }
@@ -846,7 +893,7 @@ function syllable(e, pos, len, style){
 // build ABC from bars of events (each event: dur, rest, key idx, chord?)
 function evAbc(e){ return e.abc != null ? e.abc : KEYS[e.k].abc; }
 function evMidi(e){ return e.m != null ? e.m : KEYS[e.k].m; }
-function evLetter(e){ return e.m != null ? "C D EF G A B"[e.m % 12] : KEYS[e.k].L; }
+function evLetter(e){ return e.m != null ? NAMES[e.m % 12] : KEYS[e.k].L; }
 function barChords(bar){ return bar.chords || (bar.chord ? [{pos:0, name:bar.chord}] : []); }
 function barLen(bar){ return bar.events.reduce((a,e) => a + e.dur, 0); }
 function buildAbc(bars, opts){
@@ -962,11 +1009,13 @@ function pickChord(bar, level, isLast, isFirst){
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
   stopAll();
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x===b));
-  ["cards","notes","rhythm","sight","book","chords","changes"].forEach(t => $("tab-"+t).classList.toggle("hidden", t!==b.dataset.tab));
+  ["cards","notes","rhythm","sight","book","chords","changes","record"].forEach(t => $("tab-"+t).classList.toggle("hidden", t!==b.dataset.tab));
   if(b.dataset.tab === "rhythm" && !rState) newRhythm();
   if(b.dataset.tab === "sight" && !sState) newSight();
   if(b.dataset.tab === "book" && !bState) loadSong(store.get("bSong", "mary"));
   if(b.dataset.tab !== "changes" && cc.run) ccStop();
+  if(b.dataset.tab !== "record" && recRun) recStop();
+  if(b.dataset.tab === "record"){ recDraw(); recList(); }
   if(b.dataset.tab === "chords" || b.dataset.tab === "changes") chPlace(b.dataset.tab);
   placeSettings(b.dataset.tab);
   store.set("tab", b.dataset.tab);
@@ -1678,6 +1727,10 @@ function onMidi(e){
   const d = e.data, cmd = d[0] & 0xf0;
   if(cmd === 0x90 && d[2] > 0) midiAwake();
   if(cmd === 0x90 || cmd === 0x80) chordMidi(cmd === 0x90 && d[2] > 0, d[1], d[0] & 0x0f);   // held keys for the Chords tab
+  if(recRun && (cmd === 0x90 || cmd === 0x80) && !(chUI.ignoreStyle && (d[0] & 0x0f) >= 8)){
+    const ago0 = Math.max(0, (performance.now() - (e.timeStamp || performance.now()))/1000);
+    recMidi(cmd === 0x90 && d[2] > 0, d[1], ac().currentTime - ago0 - inLatency());
+  }
   if(!(cmd === 0x90 && d[2] > 0)) return;          // note-on only
   const m = d[1];
   const ago = Math.max(0, (performance.now() - (e.timeStamp || performance.now()))/1000);
@@ -2134,6 +2187,192 @@ function chordsInit(){
 function xTargetInfo(){ const c = xChord(); return chUI.x.hand === "R" ? null : {name:chordName(c), pcs:invOrder(c).map(s => s.pc), prev:null}; }
 function chRenderAll(){ renderExplorer(); renderCC(); renderHears(chTab() === "changes" ? ccTargetInfo() : xTargetInfo()); }
 chordsInit();
+
+// ================= RECORDING =================
+// Records MIDI against a metronome, snaps to quavers and writes it out like the Songbook:
+// right hand (above the split point) as the melody, left hand as the chord the keyboard reads (ACMP).
+const REC_MAX_BARS = 32;
+let recRun = null, recCur = null;   // recCur: the recording shown {id,name,date,time,tempo,split,notes:[[m,on,off]]}
+const SPELL = [["C",0],["C",1],["D",0],["E",-1],["E",0],["F",0],["F",1],["G",0],["A",-1],["A",0],["B",-1],["B",0]];
+function recAbcNote(m, accState){
+  const [L, acc] = SPELL[m % 12], nat = m - acc, o = Math.floor(nat / 12) - 1;
+  const key = L + o, prev = accState[key] || 0;
+  let pre = "";
+  if(acc !== prev){ pre = acc === 1 ? "^" : acc === -1 ? "_" : "="; accState[key] = acc; }
+  return pre + (o <= 3 ? L + ",".repeat(4 - o) : o === 4 ? L : L.toLowerCase() + "'".repeat(o - 5));
+}
+// Lengths that can be written as one note (in quavers). Rests are never dotted and start on their own beat grid.
+function splitDur(n, pos, rest){
+  const out = [];
+  while(n > 0){
+    const d = (rest ? [8,4,2,1].filter(x => pos % x === 0) : pos % 2 ? [1] : [8,6,4,3,2,1]).find(x => x <= n);
+    out.push(d); n -= d; pos += d;
+  }
+  return out;
+}
+// notes: [[midi, on, off]] in seconds from the first beat of bar 1
+function recBuild(rec){
+  const q = 60 / rec.tempo / 2, len = TIME[rec.time], split = rec.split;
+  const RH = rec.notes.filter(n => n[0] > split), LH = rec.notes.filter(n => n[0] <= split);
+  // melody: one note per quaver slot (the highest), lasting until it is released or the next note starts
+  const bySlot = new Map();
+  RH.forEach(([m, on, off]) => {
+    let s = Math.round(on / q), e = Math.round(off / q);
+    if(e <= 0) return; s = Math.max(0, s); if(e <= s) e = s + 1;
+    const cur = bySlot.get(s); if(!cur || m > cur.m) bySlot.set(s, {s, e:Math.max(e, cur ? cur.e : 0), m});
+  });
+  const mel = Array.from(bySlot.values()).sort((a, b) => a.s - b.s);
+  mel.forEach((n, i) => { if(mel[i+1]) n.e = Math.min(n.e, mel[i+1].s); });
+  // chords: what ACMP reads just after each left-hand key goes down
+  const chords = []; let prevName = null;
+  LH.slice().sort((a, b) => a[1] - b[1]).forEach(([m, on]) => {
+    const t = on + .12, heldNow = LH.filter(n => n[1] <= t && n[2] > t).map(n => n[0]).sort((a, b) => a - b);
+    const r = yRead(heldNow); if(!r || !r.name || r.name === prevName) return;
+    const s = Math.max(0, Math.round(on / q));
+    if(chords.length && chords[chords.length-1].s === s) chords[chords.length-1].name = r.name; else chords.push({s, name:r.name});
+    prevName = r.name;
+  });
+  const end = Math.max(mel.length ? mel[mel.length-1].e : 0, chords.length ? chords[chords.length-1].s + 1 : 0, 1);
+  const nBars = Math.min(REC_MAX_BARS, Math.ceil(end / len));
+  // timeline cut at bar lines and chord changes
+  const cuts = new Set(); for(let b = 0; b <= nBars; b++) cuts.add(b * len);
+  chords.forEach(c => cuts.add(c.s));
+  const bars = [];
+  for(let b = 0; b < nBars; b++){
+    const bar = {events:[], chords:[]}, acc = {}, b0 = b * len, b1 = b0 + len;
+    chords.filter(c => c.s >= b0 && c.s < b1).forEach(c => bar.chords.push({pos:c.s - b0, name:c.name}));
+    let p = b0;
+    while(p < b1){
+      const n = mel.find(x => x.s <= p && x.e > p);
+      let stop = n ? Math.min(n.e, b1) : Math.min(b1, ...mel.filter(x => x.s > p).map(x => x.s).concat([b1]));
+      [...cuts].forEach(c => { if(c > p && c < stop) stop = c; });
+      splitDur(stop - p, p - b0, !n).forEach(d => {
+        if(n){
+          const tieOn = p + d < n.e;
+          bar.events.push({dur:d, m:n.m, abc:recAbcNote(n.m, acc), tie:tieOn});
+        } else bar.events.push({dur:d, rest:true});
+        p += d;
+      });
+    }
+    bars.push(bar);
+  }
+  let prev = null;
+  bars.forEach(bar => bar.events.forEach(e => { if(prev && prev.tie && !e.rest) e.cont = true; prev = e; }));
+  return {bars, chords, q, len};
+}
+function recDraw(){
+  const empty = !recCur;
+  ["recHearBtn","recName","recDel"].forEach(id => $(id).disabled = empty);
+  $("recStaff").classList.toggle("hidden", empty);
+  if(empty){ $("recStaff").innerHTML = ""; $("recInfo").textContent = "Nothing recorded yet."; return; }
+  const built = recBuild(recCur);
+  recCur.built = built;
+  $("recName").value = recCur.name;
+  const rh = recCur.notes.filter(n => n[0] > recCur.split).length, lh = recCur.notes.length - rh;
+  $("recInfo").textContent = `${built.bars.length} bar${built.bars.length > 1 ? "s" : ""} · ${recCur.time} · ♩ = ${recCur.tempo} · ${rh} melody note${rh === 1 ? "" : "s"}${lh ? ", " + built.chords.length + " chord change" + (built.chords.length === 1 ? "" : "s") : ""}`;
+  const abc = buildAbc(built.bars, {time:recCur.time, chords:true, letters:$("recLetters").checked, counts:$("recCounts").checked, style:"ta", barNumbers:true, perLine:4});
+  recCur.els = render($("recStaff"), abc, 700);
+}
+function recList(){
+  const all = store.get("recordings", []), box = $("recList");
+  if(!all.length){ box.innerHTML = '<p class="muted">Your recordings will be listed here, on this device.</p>'; return; }
+  box.innerHTML = all.slice().reverse().map(r => `<div class="rec-row${recCur && recCur.id === r.id ? " cur" : ""}">
+    <button class="rec-open" data-id="${r.id}"><b>${r.name.replace(/</g, "&lt;")}</b><span class="muted">${new Date(r.date).toLocaleString([], {dateStyle:"medium", timeStyle:"short"})} · ${r.time} · ♩ = ${r.tempo}</span></button></div>`).join("");
+}
+function recSave(){
+  if(!recCur) return;
+  const all = store.get("recordings", []), i = all.findIndex(r => r.id === recCur.id);
+  const plain = {id:recCur.id, name:recCur.name, date:recCur.date, time:recCur.time, tempo:recCur.tempo, split:recCur.split, notes:recCur.notes};
+  if(i >= 0) all[i] = plain; else all.push(plain);
+  while(all.length > 40) all.shift();
+  store.set("recordings", all); recList();
+}
+function recStatus(t){ $("recStatus").innerHTML = t; }
+function recStart(){
+  if(!midiOn){ recStatus("Connect your keyboard to record (button at the top)."); return; }
+  stopAll(); keepAwake();
+  const time = $("recTime").value, tempo = +$("recTempo").value, len = TIME[time], beats = len / 2, spb = 60 / tempo;
+  const c = ac(), t0 = c.currentTime + .25, start = t0 + beats * spb;
+  setBeat("recBeats", -1, beats);
+  const run = recRun = {time, tempo, start, spb, beats, active:new Map(), notes:[], split:chSplit(), next:t0, beat:-beats, iv:null};
+  playing = "rec";
+  run.iv = setInterval(() => {
+    if(recRun !== run){ clearInterval(run.iv); return; }
+    if(playing !== "rec"){ recStop(); return; }
+    while(run.next < ac().currentTime + .12){
+      const b = run.beat, t = run.next, inBar = ((b % beats) + beats) % beats;
+      click(t, inBar === 0);
+      at(t + inLatency(), () => {
+        if(recRun !== run) return;
+        setBeat("recBeats", inBar, 0);
+        recStatus(b < 0 ? `Count-in… <b>${beats + b}</b>` : `<span class="rec-dot"></span> Recording · bar <b>${Math.floor(b / beats) + 1}</b>`);
+      });
+      run.next += spb; run.beat++;
+      if(run.beat >= REC_MAX_BARS * beats){ at(run.next, recStop); break; }
+    }
+  }, 25);
+  $("recGo").classList.add("hidden"); $("recStop").classList.remove("hidden");
+}
+function recMidi(on, m, t){
+  const run = recRun; if(!run) return;
+  const rel = t - run.start;
+  if(on){ run.active.set(m, rel); }
+  else if(run.active.has(m)){ run.notes.push([m, run.active.get(m), rel]); run.active.delete(m); }
+}
+function recStop(){
+  const run = recRun; if(!run) return;
+  recRun = null; clearInterval(run.iv);
+  const now = ac().currentTime - run.start;
+  run.active.forEach((on, m) => run.notes.push([m, on, now]));
+  if(playing === "rec") playing = null;
+  stopAll(); setBeat("recBeats", -1, 0);
+  $("recGo").classList.remove("hidden"); $("recStop").classList.add("hidden");
+  const notes = run.notes.filter(n => n[2] > -.1).map(n => [n[0], Math.round(n[1] * 1000) / 1000, Math.round(n[2] * 1000) / 1000]).sort((a, b) => a[1] - b[1]);
+  if(!notes.length){ recStatus("Nothing was played, so nothing was saved."); return; }
+  const d = new Date();
+  recCur = {id:"r" + d.getTime(), name:"Recording " + d.toLocaleString([], {dateStyle:"short", timeStyle:"short"}), date:d.getTime(),
+    time:run.time, tempo:run.tempo, split:run.split, notes};
+  recStatus("Saved. Tap <b>Play back</b> to hear it.");
+  recDraw(); recSave();
+}
+function recHear(){
+  if(!recCur || !recCur.built) return;
+  const b = recCur.built;
+  loadVoice($("voice").value).then(() => {
+    const sch = schedule(b.bars, recCur.els || [], recCur.time, recCur.tempo, {beatId:"recBeats", metro:$("recMetroBack").checked, play:true, kind:"recplay", follow:false});
+    setBeat("recBeats", -1, TIME[recCur.time] / 2);
+    // left hand: replay the chord keys as they were held, snapped to the same quaver grid
+    recCur.notes.filter(n => n[0] <= recCur.split).forEach(([m, on, off]) => {
+      const s = Math.max(0, Math.round(on / b.q)), e = Math.max(s + 1, Math.round(off / b.q));
+      if(s < b.bars.length * b.len) tone(m, sch.start + s * b.q, (Math.min(e, b.bars.length * b.len) - s) * b.q * .95, .12);
+    });
+  });
+}
+function recInit(){
+  $("recTempoV").textContent = $("recTempo").value;
+  $("recTempo").addEventListener("input", () => $("recTempoV").textContent = $("recTempo").value);
+  $("recGo").addEventListener("click", recStart);
+  $("recStop").addEventListener("click", recStop);
+  $("recHearBtn").addEventListener("click", recHear);
+  $("recStopPlay").addEventListener("click", () => { if(recRun) recStop(); else stopAll(); });
+  ["recLetters","recCounts"].forEach(id => $(id).addEventListener("change", recDraw));
+  $("recName").addEventListener("change", () => { if(!recCur) return; recCur.name = $("recName").value.trim() || recCur.name; recSave(); });
+  let delArm = 0;
+  $("recDel").addEventListener("click", () => {
+    if(!recCur) return;
+    if(Date.now() - delArm > 3000){ delArm = Date.now(); $("recDel").textContent = "Tap again to delete"; setTimeout(() => $("recDel").textContent = "Delete", 3000); return; }
+    store.set("recordings", store.get("recordings", []).filter(r => r.id !== recCur.id));
+    recCur = null; $("recDel").textContent = "Delete"; recDraw(); recList(); recStatus("Deleted.");
+  });
+  $("recList").addEventListener("click", e => {
+    const b = e.target.closest("[data-id]"); if(!b) return;
+    const r = store.get("recordings", []).find(x => x.id === b.dataset.id); if(!r) return;
+    stopAll(); recCur = Object.assign({}, r); recDraw(); recList(); recStatus("");
+  });
+  const all = store.get("recordings", []);
+  if(all.length) recCur = Object.assign({}, all[all.length - 1]);
+}
+recInit();
 
 // ================= ZOOM =================
 const ZOOMS = [0.6, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
