@@ -570,7 +570,7 @@ main{padding-bottom:96px}
       <div class="row">
         <label>Chord</label>
         <select id="xRoot"></select>
-        <select id="xQual"><option value="maj">major</option><option value="min">minor</option></select>
+        <select id="xQual"><option value="maj">major</option><option value="min">minor</option><option value="7">7th</option></select>
         <select id="xInv"><option value="0">root position</option><option value="1">1st inversion</option><option value="2">2nd inversion</option></select>
       </div>
       <div class="row">
@@ -594,9 +594,10 @@ main{padding-bottom:96px}
       <div class="row">
         <label>Quick sets</label>
         <button class="btn sm" data-set="hill">Hill song</button>
-        <button class="btn sm" data-set="book">Book chords</button>
+        <button class="btn sm" data-set="book">Book 1</button>
         <button class="btn sm" data-set="maj">All major</button>
         <button class="btn sm" data-set="min">All minor</button>
+        <button class="btn sm" data-set="sev">All 7ths</button>
         <button class="btn sm" data-set="clear">Clear</button>
       </div>
       <div class="cp-grid" id="cpGrid"></div>
@@ -622,7 +623,7 @@ main{padding-bottom:96px}
       </div>
       <div id="cpResult"></div>
       <details class="cp-hist"><summary>Past rounds</summary><div id="cpHistory"></div></details>
-      <p class="muted">Signal lamp: <b>green</b> = right first time and within 0.6 s, <b>yellow</b> = in between (part of the chord is down, or right but slow or after a miss), <b>red</b> = wrong chord or too late. Only the chord name is shown: play it in any inversion and any octave with the hand you chose. All three notes must be down together (doubled notes are fine, extra notes are not). A wrong chord counts as a miss, but keep going until you find it. Timed: the chord must be down before the next one is due (♩ = 100, so 1 beat = 0.6 s).</p>
+      <p class="muted">Signal lamp: <b>green</b> = right first time and within 0.6 s, <b>yellow</b> = in between (part of the chord is down, or right but slow or after a miss), <b>red</b> = wrong chord or too late. Only the chord name is shown: play it in any inversion and any octave with the hand you chose. All the chord's notes must be down together (doubled notes are fine, extra notes are not). A 7th counts with all four notes, or with the 5th left out (G7 = G-B-F or B-F-G). A wrong chord counts as a miss, but keep going until you find it. Timed: the chord must be down before the next one is due (♩ = 100, so 1 beat = 0.6 s).</p>
     </div>
     <div class="chset-slot"></div>
 
@@ -639,8 +640,9 @@ main{padding-bottom:96px}
         <button class="btn sm" data-set="book">Book chords</button>
         <button class="btn sm" data-set="maj">All major</button>
         <button class="btn sm" data-set="min">All minor</button>
-        <button class="btn sm" data-set="dom7">All 7ths</button>
+        <button class="btn sm" data-set="sev">All 7ths</button>
         <button class="btn sm" data-set="clear">Clear</button>
+        <select id="ccBook" aria-label="Book 1 chord pairs"></select>
       </div>
       <div class="cp-grid" id="ccGrid"></div>
       <div class="row">
@@ -1808,10 +1810,17 @@ const MAJ_ROOTS = ["C","D♭","D","E♭","E","F","F♯","G","A♭","A","B♭","B
 const MIN_ROOTS = ["C","C♯","D","E♭","E","F","F♯","G","G♯","A","B♭","B"];
 const ROOT_OPTS = ["C","C♯ / D♭","D","E♭ / D♯","E","F","F♯ / G♭","G","A♭ / G♯","A","B♭ / A♯","B"];
 const QUAL = {maj:{iv:[0,4,7], suf:"", word:"major"}, min:{iv:[0,3,7], suf:"m", word:"minor"},
-  dom7:{iv:[0,4,7,10], suf:"7", word:"dominant seventh"}};
-const INV_NAME = ["root position","1st inversion","2nd inversion"];
-const INV_SHORT = ["root","1st inv.","2nd inv.","3rd inv."];
+  "7":{iv:[0,4,7,10], suf:"7", word:"7th"}};
+// Positions: 0-2 inversions (3 = 3rd inversion for 7ths); 4 = the easy 3-note 7th: 3rd, 7th, root (G7 = B-F-G),
+// the usual beginner left-hand shape. The 5th can always be left out of a 7th: the keyboard still reads it.
+const EASY = 4;
+const INV_NAME = ["root position","1st inversion","2nd inversion","3rd inversion","easy shape (no 5th)"];
+const INV_SHORT = ["root","1st inv.","2nd inv.","3rd inv.","easy (no 5th)"];
 const FING = {L:[[5,3,1],[5,3,1],[5,2,1]], R:[[1,3,5],[1,2,5],[1,3,5]]};
+const FING7 = {L:[[5,3,2,1],[5,3,2,1],[5,3,2,1],[5,4,2,1],[5,2,1]], R:[[1,2,3,5],[1,2,4,5],[1,2,3,5],[1,2,3,5],[1,4,5]]};
+function fing(hand, c){ return (c.q === "7" ? FING7 : FING)[hand][c.inv]; }
+function positions(q){ return q === "7" ? [0,1,2,3,EASY] : [0,1,2]; }
+function fixInv(c){ if(!positions(c.q).includes(c.inv)) c.inv = 0; return c; }
 const FNAME = {1:"Thumb (1)", 2:"Index finger (2)", 3:"Middle finger (3)", 4:"Ring finger (4)", 5:"Little finger (5)"};
 const ACC = {"-2":"𝄫","-1":"♭","0":"","1":"♯","2":"𝄪"};
 const PC_NAMES = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
@@ -1822,14 +1831,25 @@ function chSplit(){ return +chUI.split; }
 function rootName(pc, q){ return (q === "min" ? MIN_ROOTS : MAJ_ROOTS)[pc]; }
 function chordName(c){ return rootName(c.pc, c.q) + QUAL[c.q].suf; }
 function chordLong(c){ return rootName(c.pc, c.q) + " " + QUAL[c.q].word; }
-function spell(c){   // spell stacked thirds with the correct letters
+function spell(c){   // root, 3rd, 5th spelled with correct letters
   const li = LET.indexOf(rootName(c.pc, c.q)[0]);
   return QUAL[c.q].iv.map((iv, i) => {
     const L = (li + i*2) % 7, p = (c.pc + iv) % 12;
     return {L:LET[L], acc:((p - LPC[L]) % 12 + 18) % 12 - 6, pc:p};
   });
 }
-function invOrder(c){ const sp = spell(c); return sp.slice(c.inv).concat(sp.slice(0, c.inv)); }   // lowest first
+function invOrder(c){   // lowest first
+  const sp = spell(c);
+  if(c.inv === EASY) return [sp[1], sp[3], sp[0]];
+  return sp.map((x, i) => sp[(i + c.inv) % sp.length]);
+}
+function chordPcs(c){ return QUAL[c.q].iv.map(i => (c.pc + i) % 12); }
+// Note sets that count as the chord: all its notes, or for a 7th also root + 3rd + 7th (5th left out).
+function chordSets(c){ const p = chordPcs(c); return c.q === "7" ? [p, [p[0], p[1], p[3]]] : [p]; }
+function matchChord(notes, c){
+  const set = new Set(notes.map(m => m % 12));
+  return notes.length >= 3 && chordSets(c).some(p => set.size === p.length && p.every(x => set.has(x)));
+}
 function nl(s){ return s.L + ACC[s.acc]; }
 function voiceFrom(c, lo){   // stack the inversion upward, lowest note >= lo
   const out = [];
@@ -1904,7 +1924,6 @@ function chPlace(tab){
 // Left-hand-only practice checks every held key, wherever it is: the right notes count even if they
 // cross the split point. The "keyboard hears" strip separately warns what ACMP will actually do.
 function zoneHeld(){ return heldSorted(); }
-function pcsMatch(notes, pcs){ const set = new Set(notes.map(m => m % 12)); return set.size === pcs.length && pcs.every(p => set.has(p)); }
 function heldSorted(){ return Array.from(held.keys()).sort((a, b) => a - b); }
 function leftHeld(){ return heldSorted().filter(m => m <= chSplit()); }
 function rightHeld(){ return heldSorted().filter(m => m > chSplit()); }
@@ -1913,6 +1932,9 @@ let lastRead = null;
 // ---------- on-screen keyboard ----------
 function drawCkb(el, lo, hi, marks, heldMap){
   el.innerHTML = "";
+  // widen to the left if a chord is placed lower (7ths sit lower to stay under the split point)
+  const low = Math.min.apply(null, Object.keys(marks).map(Number).concat([lo]));
+  if(low < lo){ lo = Math.max(21, low - 3); while(isBlack(lo)) lo--; }
   const whites = []; for(let m = lo; m <= hi; m++) if(!isBlack(m)) whites.push(m);
   const w = 100 / whites.length, pos = {};
   whites.forEach((m, i) => {
@@ -1940,7 +1962,13 @@ function drawCkb(el, lo, hi, marks, heldMap){
 
 // ---------- explorer ----------
 function fillRootSel(sel){ sel.innerHTML = ROOT_OPTS.map((n, i) => `<option value="${i}">${n}</option>`).join(""); }
-function xChord(){ return {pc:+chUI.x.pc, q:chUI.x.q, inv:+chUI.x.inv}; }
+function xChord(){ return fixInv({pc:+chUI.x.pc, q:chUI.x.q, inv:+chUI.x.inv}); }
+function fillInvSel(sel, q, short){
+  const v = +sel.value, ps = positions(q);
+  const want = ps.map(i => `<option value="${i}">${(short ? INV_SHORT : INV_NAME)[i]}</option>`).join("");
+  if(sel.dataset.q !== q){ sel.innerHTML = want; sel.dataset.q = q; }
+  sel.value = ps.includes(v) ? v : 0;
+}
 function xParts(){   // [{hand, v}] for the selected hand(s)
   const c = xChord(), h = chUI.x.hand, out = [];
   if(h !== "R") out.push({hand:"L", v:placeLeft(c)});
@@ -1949,7 +1977,7 @@ function xParts(){   // [{hand, v}] for the selected hand(s)
 }
 function renderExplorer(){
   const c = xChord(), parts = xParts(), o = invOrder(c);
-  $("xRoot").value = c.pc; $("xQual").value = c.q; $("xInv").value = c.inv;
+  $("xRoot").value = c.pc; $("xQual").value = c.q; fillInvSel($("xInv"), c.q, false); $("xInv").value = c.inv;
   document.querySelectorAll("#xHand button").forEach(b => b.classList.toggle("on", b.dataset.v === chUI.x.hand));
   $("xName").textContent = chordLong(c) + " · " + INV_NAME[c.inv];
   $("xNotes").textContent = o.map(nl).join(" – ");
@@ -1961,8 +1989,8 @@ function renderExplorer(){
   xKeyboard();
 }
 function xKeyboard(){
-  const c = xChord(), parts = xParts(), marks = {}, hm = {}, pcs = invOrder(c).map(s => s.pc);
-  parts.forEach(p => p.v.forEach((m, i) => { marks[m] = {cls:"a", f:FING[p.hand][c.inv][i]}; }));
+  const c = xChord(), parts = xParts(), marks = {}, hm = {}, pcs = chordPcs(c);
+  parts.forEach(p => p.v.forEach((m, i) => { marks[m] = {cls:"a", f:fing(p.hand, c)[i]}; }));
   const lo = chUI.x.hand === "R" ? 60 : 36, hi = chUI.x.hand === "L" ? 59 : 83;
   if(!cc.run && !cp.run) heldSorted().forEach(m => { hm[m] = pcs.includes(m % 12) ? "ok" : "bad"; });
   drawCkb($("xKb"), lo, hi, marks, hm);
@@ -1974,16 +2002,22 @@ function xKeyboard(){
   const msgs = checks.map(([lab, notes]) => {
     if(!notes.length) return `<span class="muted">${lab}: waiting…</span>`;
     const set = new Set(notes.map(m => m % 12));
-    const good = pcsMatch(notes, pcs);
+    const good = matchChord(notes, c);
     if(!good){
-      const miss = invOrder(c).filter(s => !set.has(s.pc)).map(nl), extra = notes.filter(m => !pcs.includes(m % 12)).map(midiName);
-      return `<span style="color:var(--bad)">${lab}: ${miss.length ? "missing " + miss.join(", ") : ""}${miss.length && extra.length ? " · " : ""}${extra.length ? "extra " + extra.join(", ") : ""}${!miss.length && !extra.length ? "play just the 3 notes" : ""}</span>`;
+      const want = invOrder(c), miss = want.filter(s => !set.has(s.pc)).map(nl), extra = notes.filter(m => !pcs.includes(m % 12)).map(midiName);
+      return `<span style="color:var(--bad)">${lab}: ${miss.length ? "missing " + miss.join(", ") : ""}${miss.length && extra.length ? " · " : ""}${extra.length ? "extra " + extra.join(", ") : ""}${!miss.length && !extra.length ? "play just the " + want.length + " notes" : ""}</span>`;
     }
-    const inv = [0,1,2].find(i => invOrder({pc:c.pc, q:c.q, inv:i})[0].pc === notes[0] % 12);
+    const inv = heldPos(c, notes);
     return inv === c.inv ? `<span style="color:var(--good)">✓ ${lab}: ${chordName(c)}, ${INV_NAME[inv]}</span>`
-      : `<span style="color:var(--ok)">${lab}: right notes, but that's ${INV_NAME[inv]} (lowest note ${midiName(notes[0])})</span>`;
+      : `<span style="color:var(--ok)">${lab}: right notes, but that's ${inv == null ? "a different shape" : INV_NAME[inv]} (lowest note ${midiName(notes[0])})</span>`;
   });
   f.innerHTML = msgs.join("<br>");
+}
+// Which position the held (matching) notes are in: same number of different notes and the same lowest note.
+function heldPos(c, notes){
+  const n = new Set(notes.map(m => m % 12)).size;
+  const ps = positions(c.q).filter(i => invOrder({pc:c.pc, q:c.q, inv:i}).length === n && invOrder({pc:c.pc, q:c.q, inv:i})[0].pc === notes[0] % 12);
+  return ps.includes(c.inv) ? c.inv : ps.length ? ps[0] : null;
 }
 function hearChord(vs, arp){
   if(cc.run) ccStop();
@@ -2007,24 +2041,20 @@ function renderHears(target){
   if(L.length){
     const r = yRead(L); lastRead = r;
     h += `<div class="zone"><span class="muted">Chord zone: ${L.map(midiName).join(" ")} →</span> <span class="reads">${r.name ? "keyboard plays " + r.name : "?"}</span></div>`;
-    if(r.single) h += `<div class="warn">⚠ ${r.how}. Hold all the chord tones together.</div>`;
+    if(r.single) h += `<div class="warn">⚠ ${r.how}. Press all the chord's keys together.</div>`;
     else if(!r.name) h += `<div class="warn">⚠ ${r.how}</div>`;
     if(target && r.name && r.name === target.prev){ if(!r.single) h += `<div class="okk">✓ ${r.name} · now change to ${target.name}</div>`; }
     else if(target && r.name && r.name !== target.name){
       const tp = target.pcs, have = new Set(L.map(m => m % 12));
       const miss = tp.filter(p => !have.has(p)).map(p => PC_NAMES[p]), extra = L.filter(m => !tp.includes(m % 12)).map(midiName);
       h += `<div class="warn">⚠ That's ${r.name}, not ${target.name}${miss.length ? ": missing " + miss.join(", ") : ""}${extra.length ? (miss.length ? "; " : ": ") + "extra key " + extra.join(", ") : ""}</div>`;
-    } else if(target && r.name === target.name && !r.single){
-      const missing = target.pcs.filter(p => !L.some(m => m % 12 === p));
-      h += missing.length ? `<div class="warn">Add ${missing.map(p => PC_NAMES[p]).join(", ")} to complete ${target.name}.</div>`
-        : `<div class="okk">✓ ${target.name}</div>`;
-    }
-  } else if(R.length && target && pcsMatch(R, target.pcs)){
+    } else if(target && r.name === target.name && !r.single) h += `<div class="okk">✓ ${target.name}</div>`;
+  } else if(R.length && target && matchChord(R, target.c)){
     h += `<div class="okk">✓ ${target.name}</div><div class="warn">⚠ But it's above the split point (${midiName(chSplit())}), so with ACMP on the keyboard won't use it as a chord. Play it further left, or change the split point in Chord settings if yours is different.</div>`;
   } else {
     h += `<div class="muted">No keys held in the chord zone${lastRead && lastRead.name ? ` · last chord read: <b>${lastRead.name}</b> (ACMP keeps playing it until you change)` : ""}.</div>`;
   }
-  if(L.length && R.length && target && pcsMatch(heldSorted(), target.pcs))
+  if(L.length && R.length && target && matchChord(heldSorted(), target.c))
     h += `<div class="okk">✓ Right notes for ${target.name}, but the chord crosses the split point (${midiName(chSplit())}). If your keyboard still plays ${target.name}, its split point is higher: set it in Chord settings below.</div>`;
   if(R.length){
     const crossing = target && R.some(m => m - chSplit() <= 7);
@@ -2044,6 +2074,14 @@ if(!chUI.inversions){
   chUI.inversions = {};
   oldPair.forEach(c => { chUI.inversions[c.pc + "|" + c.q] = c.inv; });
 }
+// Normalize saved selections from the earlier local picker to the published seventh-chord key.
+if(chUI.selection.some(k => k.endsWith("|dom7")) || Object.keys(chUI.inversions).some(k => k.endsWith("|dom7"))){
+  chUI.selection = chUI.selection.map(k => k.replace("|dom7", "|7"));
+  Object.keys(chUI.inversions).filter(k => k.endsWith("|dom7")).forEach(k => {
+    chUI.inversions[k.replace("|dom7","|7")] = chUI.inversions[k];
+    delete chUI.inversions[k];
+  });
+}
 function ccChord(key){
   const chord = cpChord(key);
   chord.inv = chUI.inversions[key] || 0;
@@ -2055,16 +2093,18 @@ function ccPair(){
   return cc.list.slice(from, from + 2);
 }
 function ccKey(a, b){ return [a.pc, a.q, a.inv].join("|") + ">" + [b.pc, b.q, b.inv].join("|"); }
-function leftFingers(c){ return c.q === "dom7" ? [5,3,2,1] : FING.L[c.inv]; }
-function moveCost(a, b, fa, fb){
-  if(a.length === b.length) return a.reduce((sum, m, i) => sum + Math.abs(m - b[i]), 0);
-  // When adding or dropping a voice, compare the fingers used in both shapes.
-  return fa.reduce((sum, finger, i) => {
-    const j = fb.indexOf(finger);
-    return j < 0 ? sum : sum + Math.abs(a[i] - b[j]);
-  }, 0);
+// Half steps the fingers travel. Same-size chords: note for note. Otherwise (a 7th is involved) each
+// note of the new chord is reached from the nearest key of the old one.
+function moveCost(a, b, nearest){
+  if(a.length === b.length && !nearest) return a.reduce((s, m, i) => s + Math.abs(m - b[i]), 0);
+  return b.reduce((s, m) => s + Math.min.apply(null, a.map(x => Math.abs(x - m))), 0);
 }
 function dia(s, m){ return Math.floor((m - s.acc) / 12) * 7 + LET.indexOf(s.L); }
+function smoothestInv(a, bc){
+  const va = placeLeft(a), nr = a.q === "7" || bc.q === "7"; let best = 0, bv = 1e9;
+  positions(bc.q).forEach(i => { const c = moveCost(va, placeLeft({pc:bc.pc, q:bc.q, inv:i}), nr); if(c < bv){ bv = c; best = i; } });
+  return best;
+}
 function renderCC(){
   if(chTab() !== "changes") return;
   renderHears(ccTargetInfo());
@@ -2075,49 +2115,51 @@ function renderCC(){
   if(!ready) return;
   const [A, B] = pair.map(ccChord), va = placeLeft(A), vb = placeLeft(B);
   // keyboard
-  const marks = {}, fa = leftFingers(A), fb = leftFingers(B);
+  const marks = {}, fa = fing("L", A), fb = fing("L", B);
   va.forEach((m, i) => { marks[m] = {cls:"a", f:fa[i]}; });
   vb.forEach((m, i) => { marks[m] = marks[m] ? {cls:"ab", f:marks[m].f === fb[i] ? fb[i] : marks[m].f + "/" + fb[i]} : {cls:"bb", f:fb[i]}; });
   if(cc.run){   // dim the chord you are leaving
     const tv = cc.index === 0 ? va : vb;
     Object.keys(marks).forEach(m => { if(!tv.includes(+m) && marks[m].cls !== "ab") marks[m].cls += " dim"; });
   }
-  const hm = {}, tgt = (cc.run && cc.index > 0) ? B : A, tp = invOrder(tgt).map(s => s.pc);
+  const hm = {}, tgt = (cc.run && cc.index > 0) ? B : A, tp = chordPcs(tgt);
   zoneHeld().forEach(m => { hm[m] = tp.includes(m % 12) ? "ok" : "bad"; });
   const lowest = Math.min(36, va[0], vb[0]);
   drawCkb($("ccKb"), isBlack(lowest) ? lowest - 1 : lowest, Math.max(59, chSplit()), marks, hm);
   // finger moves
   const oa = invOrder(A), ob = invOrder(B);
   let h = "";
-  const sameSize = va.length === vb.length;
-  va.forEach((m, i) => {
-    const j = sameSize ? i : fb.indexOf(fa[i]);
-    if(j < 0){
-      h += `<div><b>${FNAME[fa[i]]}</b>: lift from ${nl(oa[i])}</div>`;
-      return;
-    }
-    const d = dia(ob[j], vb[j]) - dia(oa[i], m);
-    const how = vb[j] === m ? "stays on the same key" : (d === 0 ? (vb[j] > m ? "up a half step" : "down a half step")
+  const howMove = (sa, ma, sb, mb) => {
+    const d = dia(sb, mb) - dia(sa, ma);
+    return mb === ma ? "stays on the same key" : (d === 0 ? (mb > ma ? "up a half step" : "down a half step")
       : (Math.abs(d) + " white key" + (Math.abs(d) > 1 ? "s " : " ") + (d > 0 ? "up" : "down")));
-    h += fa[i] === fb[j]
-      ? `<div><b>${FNAME[fa[i]]}</b>: ${nl(oa[i])} → ${nl(ob[j])}, ${how}</div>`
-      : `<div><b>${["Lowest","Middle","Top"][i]} note</b>: ${nl(oa[i])} (${FNAME[fa[i]].toLowerCase()}) → ${nl(ob[j])} (${FNAME[fb[j]].toLowerCase()}), ${how}</div>`;
+  };
+  if(oa.length === ob.length) oa.forEach((x, i) => {
+    const how = howMove(oa[i], va[i], ob[i], vb[i]);
+    h += fa[i] === fb[i]
+      ? `<div><b>${FNAME[fa[i]]}</b>: ${nl(oa[i])} → ${nl(ob[i])}, ${how}</div>`
+      : `<div><b>${oa.length === 3 ? ["Lowest","Middle","Top"][i] : ["Lowest","2nd","3rd","Top"][i]} note</b>: ${nl(oa[i])} (${FNAME[fa[i]].toLowerCase()}) → ${nl(ob[i])} (${FNAME[fb[i]].toLowerCase()}), ${how}</div>`;
   });
-  if(!sameSize) fb.forEach((finger, j) => {
-    if(!fa.includes(finger)) h += `<div><b>${FNAME[finger]}</b>: add ${nl(ob[j])}</div>`;
-  });
+  else {   // 3-note chord ⇄ 4-note 7th: go finger by finger
+    fb.forEach((f, j) => {
+      const i = fa.indexOf(f);
+      h += i >= 0 ? `<div><b>${FNAME[f]}</b>: ${nl(oa[i])} → ${nl(ob[j])}, ${howMove(oa[i], va[i], ob[j], vb[j])}</div>`
+        : `<div><b>${FNAME[f]}</b>: add ${nl(ob[j])}</div>`;
+    });
+    fa.forEach((f, i) => { if(!fb.includes(f)) h += `<div><b>${FNAME[f]}</b>: lift (${nl(oa[i])} isn't in ${chordName(B)})</div>`; });
+  }
   const tips = [];
   va.forEach((m, i) => { const j = vb.indexOf(m); if(j >= 0){
     tips.push(fa[i] === fb[j] ? `${nl(oa[i])} is the same key in both chords and keeps the same finger: leave it down and move the others around it.`
       : `${nl(oa[i])} is the same key in both chords, but it changes finger (${fa[i]} → ${fb[j]}). Let your hand pivot around that key.`); } });
-  const dirs = sameSize ? va.map((m, i) => Math.sign(vb[i] - m)) : [];
+  const dirs = va.length === vb.length ? va.map((m, i) => Math.sign(vb[i] - m)) : [0];
   if(!tips.length && dirs.every(x => x === dirs[0]) && dirs[0]) tips.push(`No shared keys: the whole hand moves ${dirs[0] > 0 ? "up (right)" : "down (left)"}. Aim your little finger first and let the shape follow.`);
   if(tips.length) h += `<div class="tip">💡 ${tips.join(" ")}</div>`;
   $("ccMoves").innerHTML = h;
   // smoothest inversion chips
-  const costs = ob.map((_, inv) => {
+  const costs = positions(B.q).map(inv => {
     const candidate = {pc:B.pc, q:B.q, inv};
-    return moveCost(va, placeLeft(candidate), fa, leftFingers(candidate));
+    return moveCost(va, placeLeft(candidate), A.q === "7" || B.q === "7");
   });
   const best = costs.indexOf(Math.min(...costs));
   $("ccSmooth").classList.toggle("hidden", cc.run);
@@ -2128,10 +2170,10 @@ function renderCC(){
 function ccTargetInfo(){
   if(!cc.run) return null;
   const c = ccChord(cc.list[cc.index]);
-  return {name:chordName(c), pcs:invOrder(c).map(s => s.pc),
+  return {name:chordName(c), c, pcs:chordPcs(c),
     prev:cc.index ? chordName(ccChord(cc.list[cc.index - 1])) : null};
 }
-function ccMatches(c){ return pcsMatch(zoneHeld(), invOrder(c).map(s => s.pc)); }
+function ccMatches(c){ return matchChord(zoneHeld(), c); }
 function ymd(t){ const d = new Date(t); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
 function ccRecord(from, to, secs){
   const all = store.get("chordChanges", {}), k = ccKey(from, to), s = all[k] || {best:null, recent:[], days:{}};
@@ -2144,18 +2186,18 @@ function ccRecord(from, to, secs){
 function ccStatsView(){
   if(!$("ccHistory").open) return;
   const all = store.get("chordChanges", {}), today = ymd(Date.now());
-  const pairs = Object.keys(all).map(key => key.split(">").map(part => {
+  const pairs = Object.keys(all).map(key => ({key, chords:key.split(">").map(part => {
     const [pc, q, inv] = part.split("|");
-    return {pc:+pc, q, inv:+inv};
-  })).filter(pair => pair.every(c => chUI.selection.includes(c.pc + "|" + c.q)));
-  const row = (a, b) => {
-    const s = all[ccKey(a, b)], lab = `${chordName(a)} (${INV_SHORT[a.inv]}) → ${chordName(b)} (${INV_SHORT[b.inv]})`;
+    return {pc:+pc, q:q === "dom7" ? "7" : q, inv:+inv};
+  })})).filter(pair => pair.chords.every(c => chUI.selection.includes(c.pc + "|" + c.q)));
+  const row = ({key, chords:[a,b]}) => {
+    const s = all[key], lab = `${chordName(a)} (${INV_SHORT[a.inv]}) → ${chordName(b)} (${INV_SHORT[b.inv]})`;
     if(!s || !s.recent.length) return `<tr><td>${lab}</td><td colspan="4" class="muted">no changes yet</td></tr>`;
     const td = s.days[today], prev = Object.keys(s.days).filter(d => d !== today).pop();
     const avg = x => x ? (x[0] / x[1]).toFixed(1) + " s <span class='muted'>(" + x[1] + ")</span>" : "–";
     return `<tr><td>${lab}</td><td>${s.recent[s.recent.length - 1].toFixed(1)} s</td><td>${s.best.toFixed(1)} s</td><td>${avg(td)}</td><td>${prev ? avg(s.days[prev]) : "–"}</td></tr>`;
   };
-  $("ccStats").innerHTML = pairs.length ? `<table><tr><th>Change</th><th>Last</th><th>Best</th><th>Today avg</th><th>Previous day</th></tr>${pairs.map(([a, b]) => row(a, b)).join("")}</table>` : "No recorded changes for these chords yet.";
+  $("ccStats").innerHTML = pairs.length ? `<table><tr><th>Change</th><th>Last</th><th>Best</th><th>Today avg</th><th>Previous day</th></tr>${pairs.map(row).join("")}</table>` : "No recorded changes for these chords yet.";
 }
 function ccShowTarget(){
   cc.shownAt = performance.now();
@@ -2191,7 +2233,7 @@ function chHeldChanged(){
       ccAdvance();
       return;
     }
-    const notes = zoneHeld(), pcs = invOrder(target).map(s => s.pc);
+    const notes = zoneHeld(), pcs = chordPcs(target);
     setChordLamp("ccLamps", notes.length ? (notes.every(m => pcs.includes(m % 12)) ? "yel" : "red") : "");
   }
   if(chTab() === "changes") renderCC(); else if(chTab() === "chords") renderHears(xTargetInfo());
@@ -2201,8 +2243,11 @@ function ccControls(){
   $("ccGo").textContent = cc.run ? "Restart" : "Start 20 chords";
   $("ccStop").disabled = !cc.run;
   $("ccHear").disabled = cc.run;
-  document.querySelectorAll("#tab-changes [data-set], #ccGrid button, #ccMetro, #ccBeats").forEach(el => { el.disabled = cc.run; });
+  document.querySelectorAll("#tab-changes [data-set], #ccBook, #ccGrid button, #ccMetro, #ccBeats").forEach(el => { el.disabled = cc.run; });
 }
+// The chord changes in the Book 1 songs (Pappa's Easy Way, Electronic Keyboard Method), in book order.
+// C starts in 2nd inversion (G-C-E, as the tutor teaches it); chord 2 starts on its smoothest position.
+const CC_BOOK = [["C","G",2],["C","G7",2],["C","F",2],["F","G"],["F","G7"],["G","G7"],["C","Dm",2],["Dm","G7"],["C","Am",2],["Am","E"]];
 function ccStart(){
   if(chUI.selection.length < 2) return;
   if(!midiOn && !chUI.metro){
@@ -2265,20 +2310,30 @@ function chordsInit(){
   sp.addEventListener("change", () => { chUI.split = +sp.value; saveCh(); held.clear(); chRenderAll(); });
   $("chIgnoreStyle").checked = chUI.ignoreStyle;
   $("chIgnoreStyle").addEventListener("change", () => { chUI.ignoreStyle = $("chIgnoreStyle").checked; saveCh(); held.clear(); chRenderAll(); });
-  const xSet = () => { chUI.x.pc = +$("xRoot").value; chUI.x.q = $("xQual").value; chUI.x.inv = +$("xInv").value; saveCh(); renderExplorer(); renderHears(xTargetInfo()); };
+  const xSet = () => { chUI.x.pc = +$("xRoot").value; chUI.x.q = $("xQual").value; chUI.x.inv = +$("xInv").value; fixInv(chUI.x); saveCh(); renderExplorer(); renderHears(xTargetInfo()); };
   ["xRoot","xQual","xInv"].forEach(id => $(id).addEventListener("change", xSet));
-  $("xInvPrev").addEventListener("click", () => { chUI.x.inv = (chUI.x.inv + 2) % 3; saveCh(); renderExplorer(); });
-  $("xInvNext").addEventListener("click", () => { chUI.x.inv = (chUI.x.inv + 1) % 3; saveCh(); renderExplorer(); });
+  const xStep = d => { const ps = positions(chUI.x.q), i = Math.max(0, ps.indexOf(+chUI.x.inv)); chUI.x.inv = ps[(i + d + ps.length) % ps.length]; saveCh(); renderExplorer(); };
+  $("xInvPrev").addEventListener("click", () => xStep(-1));
+  $("xInvNext").addEventListener("click", () => xStep(1));
   document.querySelectorAll("#xHand button").forEach(b => b.addEventListener("click", () => { chUI.x.hand = b.dataset.v; saveCh(); renderExplorer(); }));
   $("xHear").addEventListener("click", () => hearChord(xParts().length > 1 ? [xParts().reduce((a, p) => a.concat(p.v), [])] : [xParts()[0].v], false));
   $("xArp").addEventListener("click", () => hearChord(xParts().map(p => p.v), true));
-  initChordPicker("tab-changes", "ccGrid", ["maj","min","dom7"], chUI.selection, sel => {
+  const chooseChords = initChordPicker("tab-changes", "ccGrid", ["maj","min","sev"], chUI.selection, sel => {
     chUI.selection = sel;
     saveCh(); ccControls(); ccStatsView(); renderCC();
     $("ccName").className = "cp-name idle";
     $("ccName").textContent = sel.length < 2 ? "Select at least two chords" : "Ready to start";
     $("ccFb").textContent = ""; $("ccProg").textContent = "";
     setChordLamp("ccLamps", "");
+  });
+  $("ccBook").innerHTML = '<option value="">Book 1 pairs…</option>' + CC_BOOK.map((p, i) => `<option value="${i}">${p[0]} ⇄ ${p[1]}</option>`).join("");
+  $("ccBook").addEventListener("change", () => {
+    const p = CC_BOOK[+$("ccBook").value]; $("ccBook").value = ""; if(!p) return;
+    const P = n => { const q = n.endsWith("7") ? "7" : n.endsWith("m") ? "min" : "maj"; return {pc:LPC[LET.indexOf(n[0])], q, inv:0}; };
+    const a = P(p[0]), b = P(p[1]); a.inv = p[2] || 0;
+    const keys = [a, b].map(c => c.pc + "|" + c.q);
+    chUI.inversions[keys[0]] = a.inv; chUI.inversions[keys[1]] = smoothestInv(a, b);
+    chooseChords(keys);
   });
   ccControls();
   $("ccGuide").addEventListener("toggle", renderCC);
@@ -2297,7 +2352,7 @@ function chordsInit(){
   $("ccBeats").addEventListener("change", () => { chUI.beats = $("ccBeats").value; saveCh(); });
   $("ccTempo").addEventListener("input", () => { chUI.tempo = +$("ccTempo").value; $("ccTempoV").textContent = chUI.tempo; saveCh(); });
 }
-function xTargetInfo(){ const c = xChord(); if(cp.run) return null; return chUI.x.hand === "R" ? null : {name:chordName(c), pcs:invOrder(c).map(s => s.pc), prev:null}; }
+function xTargetInfo(){ const c = xChord(); if(cp.run) return null; return chUI.x.hand === "R" ? null : {name:chordName(c), c, pcs:chordPcs(c), prev:null}; }
 function chRenderAll(){
   renderExplorer();
   if(chTab() === "changes") renderCC();
@@ -2310,9 +2365,10 @@ const cp = {run:false, list:[], idx:0, key:null, shownAt:0, missed:false, wrongT
 function cpSave(){ store.set("cpUI", cpUI); }
 function cpChord(key){ const [pc, q] = key.split("|"); return {pc:+pc, q, inv:0}; }
 function cpZone(){ return cpUI.hand === "L" ? leftHeld() : cpUI.hand === "R" ? rightHeld() : heldSorted(); }
-const CP_SETS = {hill:["0|maj","5|maj","7|maj"], book:["0|maj","5|maj","7|maj","9|min","2|min","4|min"],
-  maj:[0,1,2,3,4,5,6,7,8,9,10,11].map(p => p + "|maj"), min:MIN_ROOTS.map((_, p) => p + "|min"),
-  dom7:MAJ_ROOTS.map((_, p) => p + "|dom7"), clear:[]};
+const PCS12 = [0,1,2,3,4,5,6,7,8,9,10,11];
+// Book 1 (Pappa's Easy Way): C G F, G7 from p. 17, Dm from p. 22, Am and E in Aura Lee.
+const CP_SETS = {hill:["0|maj","5|maj","7|maj"], book:["0|maj","7|maj","5|maj","7|7","2|min","9|min","4|maj"],
+  maj:PCS12.map(p => p + "|maj"), min:PCS12.map(p => p + "|min"), sev:PCS12.map(p => p + "|7"), clear:[]};
 function initChordPicker(sectionId, gridId, qualities, selection, onChange){
   const grid = $(gridId);
   const buttons = [];
@@ -2335,6 +2391,7 @@ function initChordPicker(sectionId, gridId, qualities, selection, onChange){
   });
   $(sectionId).querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => select(CP_SETS[b.dataset.set].slice())));
   select(selection);
+  return select;
 }
 function cpControls(){
   document.querySelectorAll("#cpHand button").forEach(b => b.classList.toggle("on", b.dataset.v === cpUI.hand));
@@ -2379,9 +2436,9 @@ function cpFeedback(txt, ok){ const f = $("cpFb"); f.className = "cp-fb " + (ok 
 function cpHeld(){
   if(!cp.run || !cp.key || cp.got) return;
   cp.touched = true;
-  const notes = cpZone(), pcs = invOrder(cpChord(cp.key)).map(s => s.pc);
+  const c = cpChord(cp.key), notes = cpZone(), pcs = chordPcs(c);
   clearTimeout(cp.wrongT);
-  if(pcsMatch(notes, pcs)){
+  if(matchChord(notes, c)){
     const secs = (performance.now() - cp.shownAt) / 1000;
     cp.got = true; cpRecord(!cp.missed, secs, false);
     cpFeedback(`✓ ${secs.toFixed(1)} s` + (secs <= CP_TARGET ? " · on target" : ""), true);
@@ -2397,7 +2454,7 @@ function cpHeld(){
   if(set.size >= 3) cp.wrongT = setTimeout(() => {
     if(!cp.run || cp.got) return;
     const now = cpZone(), s2 = new Set(now.map(m => m % 12));
-    if(s2.size < 3 || pcsMatch(now, pcs)) return;
+    if(s2.size < 3 || matchChord(now, c) || [...s2].every(p => pcs.includes(p))) return;
     const r = yRead(now), name = r && r.name ? r.name : now.map(midiName).join(" ");
     cp.missed = true; cpFeedback(`✗ you played ${name}`, false); setChordLamp("cpLamps", "red");
   }, 250);
@@ -2471,7 +2528,7 @@ function cpHistory(){
     : '<p class="muted">No rounds yet.</p>';
 }
 function cpInit(){
-  initChordPicker("cpCard", "cpGrid", ["maj","min"], cpUI.sel, sel => { cpUI.sel = sel; cpSave(); });
+  initChordPicker("cpCard", "cpGrid", ["maj","min","sev"], cpUI.sel, sel => { cpUI.sel = sel; cpSave(); });
   cpControls(); cpHistory();
   $("cpName").className = "cp-name idle";
   document.querySelectorAll("#cpHand button").forEach(b => b.addEventListener("click", () => { if(cp.run) return; cpUI.hand = b.dataset.v; cpSave(); cpControls(); }));
